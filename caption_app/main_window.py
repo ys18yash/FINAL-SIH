@@ -64,7 +64,7 @@ class CaptionOverlay(QMainWindow):
         self.translation_history = []  # List of all translation texts
         
         # UI scale factor for accessibility
-        self.ui_scale = 1.3  # 1.3 = 130%, can go from 0.8 to 1.5
+        self.ui_scale = 1.3  # 1.3 = 130%, can go from 0.7 to unlimited
         
         # Resize handling
         self.resize_margin = 10  # Pixels from edge to trigger resize
@@ -100,6 +100,8 @@ class CaptionOverlay(QMainWindow):
         self.sign_language_enabled = False
         self.sign_language_worker = None
         self.sign_language_text = ""  # Accumulated recognized signs
+        self.last_sign_time = 0  # Timestamp of last sign detection
+        self.sign_pause_threshold = 1.5  # Seconds of pause to add a space
         
         # ISL (Indian Sign Language) display settings
         self.isl_display_enabled = False
@@ -416,21 +418,6 @@ class CaptionOverlay(QMainWindow):
         self.start_btn.clicked.connect(self.toggle_recording)
         header.addWidget(self.start_btn)
         
-        # Start/Stop ISL button - for speech to sign language
-        self.start_isl_btn = QPushButton("🤟 ISL")
-        self.start_isl_btn.setStyleSheet("""
-            QPushButton {
-                background-color: #8b5cf6; color: white;
-                border: none; border-radius: 6px;
-                padding: 8px 16px; font-weight: bold;
-            }
-            QPushButton:hover { background-color: #a78bfa; }
-        """)
-        self.start_isl_btn.setToolTip("Start/Stop speech to Indian Sign Language")
-        self.start_isl_btn.setEnabled(ISL_AVAILABLE)
-        self.start_isl_btn.clicked.connect(self.toggle_isl_recording)
-        header.addWidget(self.start_isl_btn)
-        
         # Settings button
         self.settings_btn = QPushButton("⚙")
         self.settings_btn.setFixedSize(30, 30)
@@ -609,6 +596,32 @@ class CaptionOverlay(QMainWindow):
             self.sign_lang_checkbox.setToolTip("Install dependencies for sign language:\npip install opencv-python mediapipe joblib")
         self.sign_lang_checkbox.toggled.connect(self.on_sign_language_toggled)
         translation_row.addWidget(self.sign_lang_checkbox)
+        
+        # ISL Display toggle - enables ISL output display (speech to sign language images/GIFs)
+        self.isl_checkbox = QCheckBox("🤟 ISL")
+        self.isl_checkbox.setStyleSheet("""
+            QCheckBox {
+                color: #94a3b8;
+                font-size: 11px;
+            }
+            QCheckBox::indicator {
+                width: 14px;
+                height: 14px;
+                border-radius: 3px;
+                border: 1px solid #475569;
+                background-color: #334155;
+            }
+            QCheckBox::indicator:checked {
+                background-color: #8b5cf6;
+                border-color: #8b5cf6;
+            }
+        """)
+        self.isl_checkbox.setToolTip("Enable ISL display - converts speech to sign language images")
+        self.isl_checkbox.setEnabled(ISL_AVAILABLE)
+        if not ISL_AVAILABLE:
+            self.isl_checkbox.setToolTip("ISL resources not found in sign-language-master folder")
+        self.isl_checkbox.toggled.connect(self.on_isl_toggled)
+        translation_row.addWidget(self.isl_checkbox)
         
         # Add stretch to push interface language and zoom controls to far right
         translation_row.addStretch()
@@ -1212,7 +1225,16 @@ class CaptionOverlay(QMainWindow):
         if self.is_recording:
             self.stop_recording()
         
-        # Show ISL display
+        # Stop camera/sign language if running (mutually exclusive)
+        if self.sign_language_enabled:
+            self.sign_lang_checkbox.setChecked(False)
+        
+        # Ensure ISL checkbox is checked
+        if not self.isl_checkbox.isChecked():
+            self.isl_checkbox.setChecked(True)
+            return  # on_isl_toggled will show the display
+        
+        # Show ISL display if not already shown
         if not self.isl_display_enabled:
             current_geo = self.geometry()
             available_width = current_geo.width() - 24
@@ -1294,6 +1316,54 @@ class CaptionOverlay(QMainWindow):
         """)
         self.status_label.setText("Ready")
         print("[ISL] Recording stopped")
+    
+    def on_isl_toggled(self, checked):
+        """Handle ISL checkbox toggle - enables/disables ISL display"""
+        if checked:
+            # Stop camera/sign language if running (mutually exclusive)
+            if self.sign_language_enabled:
+                self.sign_lang_checkbox.setChecked(False)
+            
+            # Show ISL display
+            if not self.isl_display_enabled:
+                current_geo = self.geometry()
+                available_width = current_geo.width() - 24
+                isl_height = int(available_width * 9 / 16)
+                
+                self.isl_display.setFixedHeight(isl_height)
+                self.isl_display.show()
+                self.isl_display_enabled = True
+                
+                # Expand window upward
+                new_height = current_geo.height() + isl_height + 8
+                new_y = current_geo.y() - isl_height - 8
+                self.setGeometry(current_geo.x(), new_y, current_geo.width(), new_height)
+            
+            self.status_label.setText("🤟 ISL Display enabled")
+            print("[ISL] Display enabled")
+        else:
+            # Stop ISL recording if running
+            if self.isl_recording:
+                self.stop_isl_recording()
+            
+            # Hide ISL display
+            if self.isl_display_enabled:
+                isl_height = self.isl_display.height()
+                current_geo = self.geometry()
+                
+                self.isl_display.stop_display()
+                self.isl_display.setFixedHeight(0)
+                self.isl_display.hide()
+                self.isl_display_enabled = False
+                
+                # Shrink window back down
+                if isl_height > 0:
+                    new_height = current_geo.height() - isl_height - 8
+                    new_y = current_geo.y() + isl_height + 8
+                    self.setGeometry(current_geo.x(), new_y, current_geo.width(), new_height)
+            
+            self.status_label.setText("Ready")
+            print("[ISL] Display disabled")
     
     def on_isl_audio_data(self, audio_bytes):
         """Handle audio data for ISL - send to ISL STT worker"""
@@ -1738,9 +1808,9 @@ class CaptionOverlay(QMainWindow):
         self.sign_language_enabled = checked
         
         if checked:
-            # Stop ISL recording if it's running (mutually exclusive)
-            if self.isl_recording:
-                self.stop_isl_recording()
+            # Stop ISL display if it's visible (mutually exclusive - share same space)
+            if self.isl_checkbox.isChecked():
+                self.isl_checkbox.setChecked(False)
             
             # Start the sign language worker
             try:
@@ -1807,13 +1877,30 @@ class CaptionOverlay(QMainWindow):
     
     def on_sign_prediction(self, prediction: str):
         """Handle new sign language prediction"""
+        import time
+        current_time = time.time()
+        
         # Update the accumulated text
         if prediction:
-            # Add space between predictions if there's existing text
+            # Check if single letter (length 1 and alphabetic)
+            is_single_letter = len(prediction) == 1 and prediction.isalpha()
+            
             if self.sign_language_text:
-                self.sign_language_text += " " + prediction
+                # Check if there was a pause (add space after pause)
+                time_since_last = current_time - self.last_sign_time
+                if time_since_last > self.sign_pause_threshold:
+                    # Add space before this prediction (pause detected)
+                    self.sign_language_text += " " + prediction
+                elif is_single_letter:
+                    # Single letter without pause - no space
+                    self.sign_language_text += prediction
+                else:
+                    # Word/phrase - add space
+                    self.sign_language_text += " " + prediction
             else:
                 self.sign_language_text = prediction
+            
+            self.last_sign_time = current_time
             
             # Update display - show the last few predictions
             display_text = f"✋ {self.sign_language_text}"
@@ -2377,9 +2464,9 @@ class CaptionOverlay(QMainWindow):
     
     def zoom_in(self):
         """Increase UI scale"""
-        if self.ui_scale < 1.5:
-            self.ui_scale += 0.1
-            self._apply_ui_scale()
+        # No upper limit - allow unlimited zoom
+        self.ui_scale += 0.1
+        self._apply_ui_scale()
     
     def zoom_out(self):
         """Decrease UI scale"""
@@ -2479,6 +2566,14 @@ class CaptionOverlay(QMainWindow):
             QCheckBox::indicator:checked {
                 background-color: #ec4899;
                 border-color: #ec4899;
+            }
+        """)
+        
+        # Update ISL checkbox with scaled font (same style as sign language checkbox)
+        self.isl_checkbox.setStyleSheet(checkbox_style + """
+            QCheckBox::indicator:checked {
+                background-color: #8b5cf6;
+                border-color: #8b5cf6;
             }
         """)
         

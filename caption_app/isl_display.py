@@ -178,7 +178,7 @@ class ISLDisplayWidget(QFrame):
         self.header_label = QLabel("🤟 Indian Sign Language")
         self.header_label.setStyleSheet("""
             color: #a78bfa;
-            font-size: 14px;
+            font-size: 18px;
             font-weight: bold;
         """)
         self.header_label.setAlignment(Qt.AlignCenter)
@@ -188,29 +188,29 @@ class ISLDisplayWidget(QFrame):
         self.text_label = QLabel("")
         self.text_label.setStyleSheet("""
             color: #e2e8f0;
-            font-size: 12px;
+            font-size: 16px;
             padding: 5px;
         """)
         self.text_label.setAlignment(Qt.AlignCenter)
         self.text_label.setWordWrap(True)
         layout.addWidget(self.text_label)
         
-        # Main display area for GIF/images
+        # Main display area for GIF/images - larger size for better visibility
         self.display_area = QLabel()
         self.display_area.setAlignment(Qt.AlignCenter)
-        self.display_area.setMinimumSize(300, 250)
+        self.display_area.setMinimumSize(400, 320)
         self.display_area.setStyleSheet("""
             background-color: rgba(30, 41, 59, 0.8);
             border-radius: 8px;
-            padding: 10px;
+            padding: 2px;
         """)
         layout.addWidget(self.display_area)
         
-        # Current item label (shows what's being displayed)
+        # Current item label (shows what's being displayed) - larger font
         self.current_label = QLabel("")
         self.current_label.setStyleSheet("""
             color: #fbbf24;
-            font-size: 16px;
+            font-size: 24px;
             font-weight: bold;
         """)
         self.current_label.setAlignment(Qt.AlignCenter)
@@ -243,17 +243,16 @@ class ISLDisplayWidget(QFrame):
     def _show_next_item(self):
         """Show the next item in the queue"""
         if self.current_index >= len(self.display_queue):
-            # Restart from beginning for continuous display
-            self.current_index = 0
-            if not self.display_queue:
-                return
+            # Finished showing all items - stop (don't repeat)
+            self.display_timer.stop()
+            return
         
         item_type, path, display_text = self.display_queue[self.current_index]
         
         if item_type == 'space':
             # Skip spaces, just move to next
             self.current_index += 1
-            self.display_timer.start(100)
+            self.display_timer.start(25)
             return
         
         self.current_label.setText(display_text.upper())
@@ -273,19 +272,20 @@ class ISLDisplayWidget(QFrame):
         
         self.movie = QMovie(path)
         
-        # Use fixed size if widget size is too small
+        # Use larger size for better visibility
         display_size = self.display_area.size()
         if display_size.width() < 100 or display_size.height() < 100:
-            display_size = QSize(400, 300)
+            display_size = QSize(500, 400)
         
-        self.movie.setScaledSize(display_size * 0.9)
+        # Scale to 98% of display area for maximum size
+        self.movie.setScaledSize(display_size * 0.98)
         self.display_area.setMovie(self.movie)
         self.movie.start()
         
         print(f"[ISL Display] GIF started, size: {display_size.width()}x{display_size.height()}")
         
-        # Move to next after GIF plays (approximate duration)
-        self.display_timer.start(3000)  # 3 seconds per GIF
+        # Move to next after GIF plays (normal speed - 1.5 seconds per GIF)
+        self.display_timer.start(1500)  # 1.5 seconds per GIF
     
     def _show_letter(self, path: str):
         """Display a letter image"""
@@ -296,13 +296,14 @@ class ISLDisplayWidget(QFrame):
         
         pixmap = QPixmap(path)
         if not pixmap.isNull():
-            # Use fixed size if widget size is too small
+            # Use larger size for better visibility
             display_size = self.display_area.size()
             if display_size.width() < 100 or display_size.height() < 100:
-                display_size = QSize(400, 300)
+                display_size = QSize(500, 400)
             
+            # Scale to 95% of display area for maximum size
             scaled = pixmap.scaled(
-                display_size * 0.8,
+                display_size * 0.95,
                 Qt.KeepAspectRatio,
                 Qt.SmoothTransformation
             )
@@ -311,8 +312,8 @@ class ISLDisplayWidget(QFrame):
         else:
             print(f"[ISL Display] Failed to load image: {path}")
         
-        # Move to next after showing letter
-        self.display_timer.start(800)  # 0.8 seconds per letter
+        # Move to next after showing letter (fast - 0.2 seconds per letter)
+        self.display_timer.start(200)  # 0.2 seconds per letter
     
     def stop_display(self):
         """Stop current display"""

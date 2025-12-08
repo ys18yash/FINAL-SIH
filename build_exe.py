@@ -6,6 +6,7 @@ Run this script to generate the .exe file
 import subprocess
 import sys
 import os
+import shutil
 
 def install_pyinstaller():
     """Install PyInstaller if not present"""
@@ -27,7 +28,7 @@ def build_exe():
     cmd = [
         sys.executable, "-m", "PyInstaller",
         "--name=CaptionApp",
-        "--onedir",  # Create a directory with exe and dependencies (faster startup than onefile)
+        "--onedir",  # Create a directory with exe and dependencies
         "--windowed",  # No console window
         "--icon=NONE",  # No icon (you can add one later)
         "--noconfirm",  # Overwrite without asking
@@ -46,42 +47,59 @@ def build_exe():
         "--hidden-import=queue",
         "--hidden-import=wave",
         "--hidden-import=struct",
-        
-        # Add data files
-        "--add-data=config.example.json;.",
-        "--add-data=README.md;.",
+        "--hidden-import=nltk",
+        "--hidden-import=nltk.corpus",
+        "--hidden-import=nltk.corpus.wordnet",
+        "--hidden-import=spacy",
+        "--hidden-import=groq",
+        "--hidden-import=joblib",
+        "--hidden-import=sklearn",
+        "--hidden-import=mediapipe",
+        "--hidden-import=cv2",
         
         # Collect all submodules for these packages
         "--collect-all=sounddevice",
         "--collect-all=numpy",
+        "--collect-all=vosk",
+        "--collect-all=mediapipe",
+        "--collect-all=cv2",
+        "--collect-all=nltk",
+        "--collect-all=sklearn",
+        
+        # Add data files
+        "--add-data=config.example.json;.",
+        "--add-data=README.md;.",
+        "--add-data=caption_app;caption_app",
         
         # Main script
         "main.py"
     ]
     
-    # Check if faster-whisper is available and add it
+    # Check for Vosk
     try:
-        import faster_whisper
-        cmd.insert(-1, "--hidden-import=faster_whisper")
-        cmd.insert(-1, "--hidden-import=ctranslate2")
-        cmd.insert(-1, "--collect-all=faster_whisper")
-        cmd.insert(-1, "--collect-all=ctranslate2")
-        print("✓ Including Whisper support (offline mode)")
+        import vosk
+        cmd.insert(-1, "--hidden-import=vosk")
+        print("✓ Including Vosk support (offline STT)")
     except ImportError:
-        print("ℹ Whisper not installed - offline mode won't be available")
+        print("ℹ Vosk not installed")
     
-    # Check if webrtcvad is available
+    # Check for SpeechBrain
     try:
-        import webrtcvad
-        cmd.insert(-1, "--hidden-import=webrtcvad")
-        print("✓ Including webrtcvad")
+        import speechbrain
+        cmd.insert(-1, "--hidden-import=speechbrain")
+        cmd.insert(-1, "--collect-all=speechbrain")
+        print("✓ Including SpeechBrain (language detection)")
     except ImportError:
-        try:
-            import webrtcvad_wheels
-            cmd.insert(-1, "--hidden-import=webrtcvad_wheels")
-            print("✓ Including webrtcvad-wheels")
-        except ImportError:
-            print("ℹ webrtcvad not installed - using energy-based VAD")
+        print("ℹ SpeechBrain not installed")
+    
+    # Check for IndicTrans
+    try:
+        import transformers
+        cmd.insert(-1, "--hidden-import=transformers")
+        cmd.insert(-1, "--collect-all=transformers")
+        print("✓ Including Transformers (translation)")
+    except ImportError:
+        print("ℹ Transformers not installed")
     
     print("\nRunning PyInstaller...")
     print("This may take several minutes...\n")
@@ -91,6 +109,10 @@ def build_exe():
         print("\n" + "="*60)
         print("✓ BUILD SUCCESSFUL!")
         print("="*60)
+        
+        # Copy additional data folders
+        copy_data_folders()
+        
         print(f"\nExecutable location:")
         print(f"  dist/CaptionApp/CaptionApp.exe")
         print(f"\nTo distribute:")
@@ -104,6 +126,30 @@ def build_exe():
     
     return True
 
+def copy_data_folders():
+    """Copy required data folders to dist"""
+    dist_path = os.path.join("dist", "CaptionApp")
+    
+    # Folders to copy
+    folders_to_copy = [
+        ("models", "models"),  # Vosk models, SpeechBrain models
+        ("sign-language-master", "sign-language-master"),  # ISL GIFs and letters
+        ("Handwave-main/Training/Models", "Handwave-main/Training/Models"),  # Sign language ML models
+    ]
+    
+    for src, dst in folders_to_copy:
+        src_path = src
+        dst_path = os.path.join(dist_path, dst)
+        
+        if os.path.exists(src_path):
+            print(f"Copying {src} to dist...")
+            if os.path.exists(dst_path):
+                shutil.rmtree(dst_path)
+            shutil.copytree(src_path, dst_path)
+            print(f"✓ Copied {src}")
+        else:
+            print(f"ℹ {src} not found, skipping")
+
 def create_config_template():
     """Create a config template in the dist folder"""
     dist_path = os.path.join("dist", "CaptionApp")
@@ -113,6 +159,7 @@ def create_config_template():
             config_content = '''{
   "reverie_api_key": "YOUR_API_KEY_HERE",
   "reverie_app_id": "YOUR_APP_ID_HERE",
+  "groq_api_key": "YOUR_GROQ_API_KEY_HERE",
   "show_original_text": true,
   "interface_language": "en"
 }'''
