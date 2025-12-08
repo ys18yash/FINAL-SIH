@@ -162,55 +162,61 @@ class ISLDisplayWidget(QFrame):
     def _setup_ui(self):
         """Setup the ISL display UI"""
         self.setObjectName("isl_display")
+        # ACCESSIBILITY: Consistent slate-gray palette matching main UI
         self.setStyleSheet("""
             #isl_display {
-                background-color: rgba(15, 23, 42, 0.95);
-                border: 2px solid #8b5cf6;
-                border-radius: 12px;
+                background-color: rgba(30, 36, 48, 0.96);
+                border: 1px solid #4a5568;
+                border-radius: 10px;
             }
         """)
         
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 10, 10, 10)
-        layout.setSpacing(5)
+        layout.setSpacing(6)
         
         # Header label
+        # ACCESSIBILITY: Consistent muted slate-blue color
         self.header_label = QLabel("🤟 Indian Sign Language")
         self.header_label.setStyleSheet("""
-            color: #a78bfa;
-            font-size: 18px;
+            color: #a0b4c8;
+            font-size: 16px;
             font-weight: bold;
         """)
         self.header_label.setAlignment(Qt.AlignCenter)
         layout.addWidget(self.header_label)
         
         # Text being converted
+        # ACCESSIBILITY: Clear, readable text color
         self.text_label = QLabel("")
         self.text_label.setStyleSheet("""
             color: #e2e8f0;
-            font-size: 16px;
-            padding: 5px;
+            font-size: 14px;
+            padding: 4px;
         """)
         self.text_label.setAlignment(Qt.AlignCenter)
         self.text_label.setWordWrap(True)
         layout.addWidget(self.text_label)
         
         # Main display area for GIF/images - larger size for better visibility
+        # ACCESSIBILITY: Clean background matching palette
         self.display_area = QLabel()
         self.display_area.setAlignment(Qt.AlignCenter)
         self.display_area.setMinimumSize(400, 320)
         self.display_area.setStyleSheet("""
-            background-color: rgba(30, 41, 59, 0.8);
+            background-color: rgba(45, 55, 72, 0.9);
+            border: 1px solid #4a5568;
             border-radius: 8px;
             padding: 2px;
         """)
         layout.addWidget(self.display_area)
         
         # Current item label (shows what's being displayed) - larger font
+        # ACCESSIBILITY: Uses accent color for visibility
         self.current_label = QLabel("")
         self.current_label.setStyleSheet("""
-            color: #fbbf24;
-            font-size: 24px;
+            color: #4a6fa5;
+            font-size: 20px;
             font-weight: bold;
         """)
         self.current_label.setAlignment(Qt.AlignCenter)

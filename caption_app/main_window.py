@@ -166,13 +166,14 @@ class CaptionOverlay(QMainWindow):
         
         # Camera display area - shows webcam feed when sign language is enabled
         # Positioned ABOVE the main overlay container with 16:9 aspect ratio
+        # ACCESSIBILITY: Consistent slate-gray palette border
         self.camera_display = QLabel("")
         self.camera_display.setAlignment(Qt.AlignCenter)
         self.camera_display.setStyleSheet("""
             QLabel {
                 background-color: rgba(0, 0, 0, 0.9);
-                border: 2px solid #ec4899;
-                border-radius: 12px;
+                border: 1px solid #4a5568;
+                border-radius: 10px;
             }
         """)
         # Set fixed height based on 16:9 ratio (will be updated when shown)
@@ -192,16 +193,19 @@ class CaptionOverlay(QMainWindow):
         self.container = QFrame()
         self.container.setObjectName("container")
         self.container.setMouseTracking(True)
+        # ACCESSIBILITY: Clean slate-gray background with minimal visual noise
+        # Using consistent 2-color palette: slate gray (#1e2430) + muted blue accent (#4a6fa5)
         self.container.setStyleSheet("""
             #container {
-                background-color: rgba(15, 23, 42, 0.95);
-                border-radius: 16px;
-                border: 1px solid rgba(71, 85, 105, 0.5);
+                background-color: rgba(30, 36, 48, 0.96);
+                border-radius: 12px;
+                border: 1px solid rgba(100, 100, 110, 0.4);
             }
         """)
         container_layout = QVBoxLayout(self.container)
-        container_layout.setContentsMargins(15, 10, 15, 15)
-        container_layout.setSpacing(8)
+        # ACCESSIBILITY: Generous padding for touch targets and visual breathing room
+        container_layout.setContentsMargins(16, 12, 16, 14)
+        container_layout.setSpacing(10)
         
         # Header row 1 - Main controls
         header = QHBoxLayout()
@@ -211,22 +215,20 @@ class CaptionOverlay(QMainWindow):
         self.interface_lang_combo = QComboBox()
         self.interface_lang_combo.setMaxVisibleItems(5)
         self.interface_lang_combo.view().setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        # ACCESSIBILITY: Consistent slate-gray styling matching overall theme
         self.interface_lang_combo.setStyleSheet("""
             QComboBox {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-                    stop:0 #4f46e5, stop:0.5 #7c3aed, stop:1 #a855f7);
-                color: white;
-                border: 2px solid #818cf8;
-                border-radius: 8px;
+                background-color: #2d3748;
+                color: #e2e8f0;
+                border: 1px solid #4a5568;
+                border-radius: 6px;
                 padding: 4px 10px;
                 min-width: 85px;
                 font-size: 12px;
-                font-weight: bold;
             }
             QComboBox:hover {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-                    stop:0 #6366f1, stop:0.5 #8b5cf6, stop:1 #c084fc);
-                border: 2px solid #a5b4fc;
+                background-color: #3d4a5c;
+                border: 1px solid #4a6fa5;
             }
             QComboBox::drop-down {
                 border: none;
@@ -236,15 +238,15 @@ class CaptionOverlay(QMainWindow):
                 image: none;
                 border-left: 5px solid transparent;
                 border-right: 5px solid transparent;
-                border-top: 6px solid white;
+                border-top: 6px solid #a0aec0;
                 margin-right: 5px;
             }
             QComboBox QAbstractItemView {
-                background-color: #1e1b4b;
-                color: white;
-                selection-background-color: #7c3aed;
-                border: 2px solid #818cf8;
-                border-radius: 6px;
+                background-color: #2d3748;
+                color: #e2e8f0;
+                selection-background-color: #4a6fa5;
+                border: 1px solid #4a5568;
+                border-radius: 4px;
                 padding: 4px;
             }
             QComboBox QAbstractItemView::item {
@@ -252,7 +254,7 @@ class CaptionOverlay(QMainWindow):
                 border-radius: 4px;
             }
             QComboBox QAbstractItemView::item:hover {
-                background-color: #4c1d95;
+                background-color: #3d4a5c;
             }
         """)
         self.interface_lang_combo.setToolTip("🌍 Interface Language / भाषा / ভাষা")
@@ -294,51 +296,54 @@ class CaptionOverlay(QMainWindow):
         # Interface lang combo will be added to bottom row, not header
         
         self.title_label = QLabel("🎙️ Live Captions")
-        self.title_label.setStyleSheet("color: #818cf8; font-size: 14px; font-weight: bold;")
+        # ACCESSIBILITY: Calm slate-blue title, not overly bright
+        self.title_label.setStyleSheet("color: #a0b4c8; font-size: 14px; font-weight: bold;")
         self.title_label.setCursor(QCursor(Qt.OpenHandCursor))
         header.addWidget(self.title_label)
         header.addStretch()
         
         # Audio source selector
+        # ACCESSIBILITY: Consistent slate-gray palette
         self.source_label = QLabel("🔊")
         self.source_combo = QComboBox()
         self.source_combo.setStyleSheet("""
             QComboBox {
-                background-color: #334155; color: white;
-                border: 1px solid #475569; border-radius: 6px;
+                background-color: #2d3748; color: #e2e8f0;
+                border: 1px solid #4a5568; border-radius: 6px;
                 padding: 5px 10px; min-width: 180px;
             }
             QComboBox::drop-down { border: none; }
             QComboBox QAbstractItemView {
-                background-color: #1e293b; color: white;
-                selection-background-color: #6366f1;
+                background-color: #2d3748; color: #e2e8f0;
+                selection-background-color: #4a6fa5;
             }
         """)
         header.addWidget(self.source_label)
         header.addWidget(self.source_combo)
         
         # Language selector
+        # ACCESSIBILITY: Consistent slate-gray palette
         self.lang_label = QLabel("🌐")
         self.lang_combo = QComboBox()
         self.lang_combo.setMaxVisibleItems(5)  # Scrollable dropdown
         self.lang_combo.view().setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.lang_combo.setStyleSheet("""
             QComboBox {
-                background-color: #334155; color: white;
-                border: 1px solid #475569; border-radius: 6px;
+                background-color: #2d3748; color: #e2e8f0;
+                border: 1px solid #4a5568; border-radius: 6px;
                 padding: 5px 10px; min-width: 100px;
             }
             QComboBox::drop-down { border: none; }
             QComboBox QAbstractItemView {
-                background-color: #1e293b; color: white;
-                selection-background-color: #6366f1;
+                background-color: #2d3748; color: #e2e8f0;
+                selection-background-color: #4a6fa5;
             }
             QScrollBar:vertical {
-                background-color: #1e293b;
+                background-color: #2d3748;
                 width: 8px;
             }
             QScrollBar::handle:vertical {
-                background-color: #475569;
+                background-color: #4a5568;
                 border-radius: 4px;
                 min-height: 20px;
             }
@@ -364,22 +369,23 @@ class CaptionOverlay(QMainWindow):
         header.addWidget(self.lang_combo)
         
         # Offline mode checkbox
+        # ACCESSIBILITY: Consistent styling, accent color only when active
         self.offline_checkbox = QCheckBox("Offline")
         self.offline_checkbox.setStyleSheet("""
             QCheckBox {
-                color: #94a3b8;
+                color: #a0aec0;
                 font-size: 11px;
             }
             QCheckBox::indicator {
-                width: 14px;
-                height: 14px;
-                border-radius: 3px;
-                border: 1px solid #475569;
-                background-color: #334155;
+                width: 16px;
+                height: 16px;
+                border-radius: 4px;
+                border: 1px solid #4a5568;
+                background-color: #2d3748;
             }
             QCheckBox::indicator:checked {
-                background-color: #10b981;
-                border-color: #10b981;
+                background-color: #4a6fa5;
+                border-color: #4a6fa5;
             }
         """)
         self.offline_checkbox.setToolTip("Use offline Whisper model (no internet required)")
@@ -390,58 +396,62 @@ class CaptionOverlay(QMainWindow):
         header.addWidget(self.offline_checkbox)
         
         # Models button (for Vosk model management)
+        # ACCESSIBILITY: Consistent slate-gray styling
         self.models_btn = QPushButton("📦")
-        self.models_btn.setFixedSize(26, 26)
+        self.models_btn.setFixedSize(28, 28)
         self.models_btn.setStyleSheet("""
             QPushButton {
-                background-color: #475569; color: white;
-                border: none; border-radius: 4px;
-                font-size: 12px;
+                background-color: #2d3748; color: #e2e8f0;
+                border: 1px solid #4a5568; border-radius: 6px;
+                font-size: 13px;
             }
-            QPushButton:hover { background-color: #64748b; }
+            QPushButton:hover { background-color: #3d4a5c; border-color: #4a6fa5; }
         """)
         self.models_btn.setToolTip("Manage Offline Models")
         self.models_btn.clicked.connect(self.open_model_manager)
         header.addWidget(self.models_btn)
         
         # Start/Stop button for Captions
+        # ACCESSIBILITY: Primary action button uses accent color for visibility
         self.start_btn = QPushButton("▶ Start")
         self.start_btn.setStyleSheet("""
             QPushButton {
-                background-color: #6366f1; color: white;
+                background-color: #4a6fa5; color: #ffffff;
                 border: none; border-radius: 6px;
                 padding: 8px 20px; font-weight: bold;
             }
-            QPushButton:hover { background-color: #818cf8; }
+            QPushButton:hover { background-color: #5a7fb5; }
         """)
         self.start_btn.setToolTip("Start/Stop speech to caption")
         self.start_btn.clicked.connect(self.toggle_recording)
         header.addWidget(self.start_btn)
         
         # Settings button
+        # ACCESSIBILITY: Consistent slate-gray styling
         self.settings_btn = QPushButton("⚙")
-        self.settings_btn.setFixedSize(30, 30)
+        self.settings_btn.setFixedSize(32, 32)
         self.settings_btn.setStyleSheet("""
             QPushButton {
-                background-color: #475569; color: white;
-                border: none; border-radius: 6px;
+                background-color: #2d3748; color: #e2e8f0;
+                border: 1px solid #4a5568; border-radius: 6px;
                 font-size: 16px;
             }
-            QPushButton:hover { background-color: #64748b; }
+            QPushButton:hover { background-color: #3d4a5c; border-color: #4a6fa5; }
         """)
         self.settings_btn.setToolTip("Caption Settings")
         self.settings_btn.clicked.connect(self.open_settings)
         header.addWidget(self.settings_btn)
         
         # Close button
+        # ACCESSIBILITY: Subtle close button, red tint only on hover
         self.close_btn = QPushButton("✕")
-        self.close_btn.setFixedSize(30, 30)
+        self.close_btn.setFixedSize(32, 32)
         self.close_btn.setStyleSheet("""
             QPushButton {
-                background-color: #ef4444; color: white;
-                border: none; border-radius: 6px;
+                background-color: #2d3748; color: #a0aec0;0;
+                border: 1px solid #4a5568; border-radius: 6px;
             }
-            QPushButton:hover { background-color: #f87171; }
+            QPushButton:hover { background-color: #5a3a3a; color: #ffa0a0; border-color: #7a4a4a; }
         """)
         self.close_btn.clicked.connect(self.close)
         header.addWidget(self.close_btn)
@@ -456,22 +466,23 @@ class CaptionOverlay(QMainWindow):
         translation_row.addWidget(self.translate_emoji_label)
         
         # Translation toggle
+        # ACCESSIBILITY: Consistent styling, accent color when active
         self.translate_checkbox = QCheckBox("Translate")
         self.translate_checkbox.setStyleSheet("""
             QCheckBox {
-                color: #94a3b8;
-                font-size: 11px;
+                color: #a0aec0;
+                font-size: 12px;
             }
             QCheckBox::indicator {
-                width: 14px;
-                height: 14px;
-                border-radius: 3px;
-                border: 1px solid #475569;
-                background-color: #334155;
+                width: 16px;
+                height: 16px;
+                border-radius: 4px;
+                border: 1px solid #4a5568;
+                background-color: #2d3748;
             }
             QCheckBox::indicator:checked {
-                background-color: #f59e0b;
-                border-color: #f59e0b;
+                background-color: #4a6fa5;
+                border-color: #4a6fa5;
             }
         """)
         self.translate_checkbox.setToolTip("Translate captions to another language")
@@ -482,26 +493,27 @@ class CaptionOverlay(QMainWindow):
         translation_row.addWidget(self.translate_checkbox)
         
         # Translation target language selector
+        # ACCESSIBILITY: Consistent slate-gray styling
         self.translate_lang_combo = QComboBox()
         self.translate_lang_combo.setMaxVisibleItems(5)  # Scrollable dropdown
         self.translate_lang_combo.view().setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.translate_lang_combo.setStyleSheet("""
             QComboBox {
-                background-color: #334155; color: white;
-                border: 1px solid #475569; border-radius: 6px;
+                background-color: #2d3748; color: #e2e8f0;
+                border: 1px solid #4a5568; border-radius: 6px;
                 padding: 3px 8px; min-width: 80px; font-size: 11px;
             }
             QComboBox::drop-down { border: none; }
             QComboBox QAbstractItemView {
-                background-color: #1e293b; color: white;
-                selection-background-color: #f59e0b;
+                background-color: #2d3748; color: #e2e8f0;
+                selection-background-color: #4a6fa5;
             }
             QScrollBar:vertical {
-                background-color: #1e293b;
+                background-color: #2d3748;
                 width: 8px;
             }
             QScrollBar::handle:vertical {
-                background-color: #475569;
+                background-color: #4a5568;
                 border-radius: 4px;
                 min-height: 20px;
             }
@@ -522,22 +534,23 @@ class CaptionOverlay(QMainWindow):
         translation_row.addWidget(self.translate_lang_combo)
         
         # Show original text checkbox
+        # ACCESSIBILITY: Consistent styling, accent color when active
         self.show_original_checkbox = QCheckBox("Show Original")
         self.show_original_checkbox.setStyleSheet("""
             QCheckBox {
-                color: #94a3b8;
-                font-size: 11px;
+                color: #a0aec0;
+                font-size: 12px;
             }
             QCheckBox::indicator {
-                width: 14px;
-                height: 14px;
-                border-radius: 3px;
-                border: 1px solid #475569;
-                background-color: #334155;
+                width: 16px;
+                height: 16px;
+                border-radius: 4px;
+                border: 1px solid #4a5568;
+                background-color: #2d3748;
             }
             QCheckBox::indicator:checked {
-                background-color: #8b5cf6;
-                border-color: #8b5cf6;
+                background-color: #4a6fa5;
+                border-color: #4a6fa5;
             }
         """)
         self.show_original_checkbox.setToolTip("Show original text alongside translation")
@@ -546,22 +559,23 @@ class CaptionOverlay(QMainWindow):
         translation_row.addWidget(self.show_original_checkbox)
         
         # Simplify toggle - simplifies captions for easier reading
+        # ACCESSIBILITY: Consistent styling, accent color when active
         self.simplify_checkbox = QCheckBox("Simplify")
         self.simplify_checkbox.setStyleSheet("""
             QCheckBox {
-                color: #94a3b8;
-                font-size: 11px;
+                color: #a0aec0;
+                font-size: 12px;
             }
             QCheckBox::indicator {
-                width: 14px;
-                height: 14px;
-                border-radius: 3px;
-                border: 1px solid #475569;
-                background-color: #334155;
+                width: 16px;
+                height: 16px;
+                border-radius: 4px;
+                border: 1px solid #4a5568;
+                background-color: #2d3748;
             }
             QCheckBox::indicator:checked {
-                background-color: #22c55e;
-                border-color: #22c55e;
+                background-color: #4a6fa5;
+                border-color: #4a6fa5;
             }
         """)
         self.simplify_checkbox.setToolTip("Simplify captions for easier reading (uses simpler words)")
@@ -572,22 +586,23 @@ class CaptionOverlay(QMainWindow):
         translation_row.addWidget(self.simplify_checkbox)
         
         # Sign Language toggle - enables hand sign recognition via webcam
+        # ACCESSIBILITY: Consistent styling, accent color when active
         self.sign_lang_checkbox = QCheckBox("✋ Sign")
         self.sign_lang_checkbox.setStyleSheet("""
             QCheckBox {
-                color: #94a3b8;
-                font-size: 11px;
+                color: #a0aec0;
+                font-size: 12px;
             }
             QCheckBox::indicator {
-                width: 14px;
-                height: 14px;
-                border-radius: 3px;
-                border: 1px solid #475569;
-                background-color: #334155;
+                width: 16px;
+                height: 16px;
+                border-radius: 4px;
+                border: 1px solid #4a5568;
+                background-color: #2d3748;
             }
             QCheckBox::indicator:checked {
-                background-color: #ec4899;
-                border-color: #ec4899;
+                background-color: #4a6fa5;
+                border-color: #4a6fa5;
             }
         """)
         self.sign_lang_checkbox.setToolTip("Enable sign language recognition via webcam")
@@ -598,22 +613,23 @@ class CaptionOverlay(QMainWindow):
         translation_row.addWidget(self.sign_lang_checkbox)
         
         # ISL Display toggle - enables ISL output display (speech to sign language images/GIFs)
+        # ACCESSIBILITY: Consistent styling, accent color when active
         self.isl_checkbox = QCheckBox("🤟 ISL")
         self.isl_checkbox.setStyleSheet("""
             QCheckBox {
-                color: #94a3b8;
-                font-size: 11px;
+                color: #a0aec0;
+                font-size: 12px;
             }
             QCheckBox::indicator {
-                width: 14px;
-                height: 14px;
-                border-radius: 3px;
-                border: 1px solid #475569;
-                background-color: #334155;
+                width: 16px;
+                height: 16px;
+                border-radius: 4px;
+                border: 1px solid #4a5568;
+                background-color: #2d3748;
             }
             QCheckBox::indicator:checked {
-                background-color: #8b5cf6;
-                border-color: #8b5cf6;
+                background-color: #4a6fa5;
+                border-color: #4a6fa5;
             }
         """)
         self.isl_checkbox.setToolTip("Enable ISL display - converts speech to sign language images")
@@ -627,34 +643,35 @@ class CaptionOverlay(QMainWindow):
         translation_row.addStretch()
         
         # Zoom controls for accessibility (at far right)
+        # ACCESSIBILITY: Larger touch targets (36px), clear visibility, accent on hover
         self.zoom_out_btn = QPushButton("−")
-        self.zoom_out_btn.setFixedSize(24, 24)
+        self.zoom_out_btn.setFixedSize(36, 36)
         self.zoom_out_btn.setStyleSheet("""
             QPushButton {
-                background-color: #334155; color: white;
-                border: 1px solid #475569; border-radius: 4px;
-                font-size: 16px; font-weight: bold;
+                background-color: #2d3748; color: #e2e8f0;
+                border: 2px solid #4a5568; border-radius: 6px;
+                font-size: 20px; font-weight: bold;
             }
-            QPushButton:hover { background-color: #475569; }
+            QPushButton:hover { background-color: #4a6fa5; border-color: #4a6fa5; }
         """)
         self.zoom_out_btn.setToolTip("Decrease size (Ctrl+-)")
         self.zoom_out_btn.clicked.connect(self.zoom_out)
         translation_row.addWidget(self.zoom_out_btn)
         
         self.zoom_label = QLabel("100%")
-        self.zoom_label.setStyleSheet("color: #94a3b8; font-size: 10px; min-width: 35px;")
+        self.zoom_label.setStyleSheet("color: #a0aec0; font-size: 12px; font-weight: bold; min-width: 45px;")
         self.zoom_label.setAlignment(Qt.AlignCenter)
         translation_row.addWidget(self.zoom_label)
         
         self.zoom_in_btn = QPushButton("+")
-        self.zoom_in_btn.setFixedSize(24, 24)
+        self.zoom_in_btn.setFixedSize(36, 36)
         self.zoom_in_btn.setStyleSheet("""
             QPushButton {
-                background-color: #334155; color: white;
-                border: 1px solid #475569; border-radius: 4px;
-                font-size: 16px; font-weight: bold;
+                background-color: #2d3748; color: #e2e8f0;
+                border: 2px solid #4a5568; border-radius: 6px;
+                font-size: 20px; font-weight: bold;
             }
-            QPushButton:hover { background-color: #475569; }
+            QPushButton:hover { background-color: #4a6fa5; border-color: #4a6fa5; }
         """)
         self.zoom_in_btn.setToolTip("Increase size (Ctrl++)")
         self.zoom_in_btn.clicked.connect(self.zoom_in)
@@ -663,42 +680,45 @@ class CaptionOverlay(QMainWindow):
         container_layout.addLayout(translation_row)
         
         # Audio level + status row
+        # ACCESSIBILITY: Subtle, non-distracting status indicators
         level_row = QHBoxLayout()
+        level_row.setSpacing(10)
         
         self.audio_level_bar = QFrame()
         self.audio_level_bar.setFixedHeight(6)
-        self.audio_level_bar.setStyleSheet("background-color: #334155; border-radius: 3px;")
+        self.audio_level_bar.setStyleSheet("background-color: #2d3748; border-radius: 3px;")
         self.audio_level_bar.setFixedWidth(80)
         level_row.addWidget(self.audio_level_bar)
         
         self.audio_level_fill = QFrame(self.audio_level_bar)
         self.audio_level_fill.setGeometry(0, 0, 0, 6)
-        self.audio_level_fill.setStyleSheet("background-color: #10b981; border-radius: 3px;")
+        self.audio_level_fill.setStyleSheet("background-color: #4a6fa5; border-radius: 3px;")
         
         self.status_label = QLabel("Ready")
-        self.status_label.setStyleSheet("color: #94a3b8; font-size: 11px;")
+        self.status_label.setStyleSheet("color: #718096; font-size: 11px;")
         level_row.addWidget(self.status_label)
         level_row.addStretch()
         
         container_layout.addLayout(level_row)
         
         # Sign language display area - shown above captions when enabled
+        # ACCESSIBILITY: Calm, subtle styling - not visually dominant
+        # Uses muted slate background to blend with UI, subtle border
         self.sign_language_display = QLabel("")
         self.sign_language_display.setAlignment(Qt.AlignCenter)
         self.sign_language_display.setWordWrap(True)
         self.sign_language_display.setStyleSheet("""
             QLabel {
-                background-color: rgba(236, 72, 153, 0.15);
-                color: #f472b6;
-                border: 2px solid #ec4899;
+                background-color: rgba(45, 55, 72, 0.6);
+                color: #a0aec0;
+                border: 1px solid #4a5568;
                 border-radius: 8px;
-                padding: 10px 15px;
+                padding: 8px 12px;
                 font-family: 'Segoe UI';
-                font-size: 20px;
-                font-weight: bold;
+                font-size: 16px;
             }
         """)
-        self.sign_language_display.setMinimumHeight(50)
+        self.sign_language_display.setMinimumHeight(40)
         self.sign_language_display.hide()  # Hidden by default
         container_layout.addWidget(self.sign_language_display)
         
@@ -752,17 +772,20 @@ class CaptionOverlay(QMainWindow):
         self.apply_caption_settings()  # Apply initial caption styling
         
         # Bottom controls
+        # ACCESSIBILITY: Clean layout with consistent slate-gray styling
         bottom = QHBoxLayout()
+        bottom.setSpacing(10)
         
         self.opacity_label = QLabel("🔆 Opacity:")
+        self.opacity_label.setStyleSheet("color: #a0aec0; font-size: 11px;")
         bottom.addWidget(self.opacity_label)
         self.opacity_slider = QSlider(Qt.Horizontal)
         self.opacity_slider.setRange(0, 100)
         self.opacity_slider.setValue(95)
         self.opacity_slider.setFixedWidth(100)
         self.opacity_slider.setStyleSheet("""
-            QSlider::groove:horizontal { background: #475569; height: 4px; border-radius: 2px; }
-            QSlider::handle:horizontal { background: #6366f1; width: 12px; height: 12px; margin: -4px 0; border-radius: 6px; }
+            QSlider::groove:horizontal { background: #2d3748; height: 4px; border-radius: 2px; }
+            QSlider::handle:horizontal { background: #4a6fa5; width: 14px; height: 14px; margin: -5px 0; border-radius: 7px; }
         """)
         self.opacity_slider.valueChanged.connect(self.update_background_opacity)
         bottom.addWidget(self.opacity_slider)
@@ -770,16 +793,16 @@ class CaptionOverlay(QMainWindow):
         
         self.clear_btn = QPushButton("Clear")
         self.clear_btn.setStyleSheet("""
-            QPushButton { background-color: #475569; color: white; border: none; border-radius: 4px; padding: 5px 15px; }
-            QPushButton:hover { background-color: #64748b; }
+            QPushButton { background-color: #2d3748; color: #e2e8f0; border: 1px solid #4a5568; border-radius: 4px; padding: 5px 15px; }
+            QPushButton:hover { background-color: #3d4a5c; border-color: #4a6fa5; }
         """)
         self.clear_btn.clicked.connect(self.clear_all_captions)
         bottom.addWidget(self.clear_btn)
         
         self.copy_btn = QPushButton("Copy")
         self.copy_btn.setStyleSheet("""
-            QPushButton { background-color: #475569; color: white; border: none; border-radius: 4px; padding: 5px 15px; }
-            QPushButton:hover { background-color: #64748b; }
+            QPushButton { background-color: #2d3748; color: #e2e8f0; border: 1px solid #4a5568; border-radius: 4px; padding: 5px 15px; }
+            QPushButton:hover { background-color: #3d4a5c; border-color: #4a6fa5; }
         """)
         self.copy_btn.clicked.connect(self.copy_captions)
         bottom.addWidget(self.copy_btn)
@@ -790,7 +813,8 @@ class CaptionOverlay(QMainWindow):
         container_layout.addLayout(bottom)
         layout.addWidget(self.container)
         
-        self.setStyleSheet("QLabel { color: #94a3b8; font-size: 12px; }")
+        # ACCESSIBILITY: Base label color using slate palette
+        self.setStyleSheet("QLabel { color: #a0aec0; font-size: 12px; }")
         
         # Apply initial UI scale (130% by default)
         self._apply_ui_scale()
@@ -799,12 +823,13 @@ class CaptionOverlay(QMainWindow):
         """Update UI opacity - affects everything EXCEPT caption display and the opacity slider itself"""
         opacity = value / 100.0
         
-        # Update container background
+        # Update container background with slate-gray color scheme
+        # ACCESSIBILITY: Clean slate-gray background (2-color palette)
         self.container.setStyleSheet(f"""
             #container {{
-                background-color: rgba(15, 23, 42, {opacity});
-                border-radius: 16px;
-                border: 1px solid rgba(71, 85, 105, {opacity * 0.5});
+                background-color: rgba(30, 36, 48, {opacity});
+                border-radius: 12px;
+                border: 1px solid rgba(74, 85, 104, {opacity * 0.5});
             }}
         """)
         
@@ -814,7 +839,7 @@ class CaptionOverlay(QMainWindow):
         ui_elements = [
             self.title_label, self.source_label, self.lang_label,
             self.source_combo, self.lang_combo, self.offline_checkbox,
-            self.start_btn, self.start_isl_btn, self.settings_btn, self.close_btn,
+            self.start_btn, self.settings_btn, self.close_btn,
             self.audio_level_bar, self.status_label, self.opacity_label,
             self.clear_btn, self.copy_btn,
             # Translation row elements
@@ -1274,15 +1299,6 @@ class CaptionOverlay(QMainWindow):
             return
         
         self.isl_recording = True
-        self.start_isl_btn.setText("⏹ Stop ISL")
-        self.start_isl_btn.setStyleSheet("""
-            QPushButton {
-                background-color: #ef4444; color: white;
-                border: none; border-radius: 6px;
-                padding: 8px 16px; font-weight: bold;
-            }
-            QPushButton:hover { background-color: #f87171; }
-        """)
         self.status_label.setText("🤟 ISL Recording - Speak to see sign language")
         print("[ISL] Recording started")
     
@@ -1305,15 +1321,6 @@ class CaptionOverlay(QMainWindow):
             self.isl_stt_worker = None
         
         self.isl_recording = False
-        self.start_isl_btn.setText("🤟 ISL")
-        self.start_isl_btn.setStyleSheet("""
-            QPushButton {
-                background-color: #8b5cf6; color: white;
-                border: none; border-radius: 6px;
-                padding: 8px 16px; font-weight: bold;
-            }
-            QPushButton:hover { background-color: #a78bfa; }
-        """)
         self.status_label.setText("Ready")
         print("[ISL] Recording stopped")
     
@@ -2511,124 +2518,93 @@ class CaptionOverlay(QMainWindow):
         self.setGeometry(current_geo.x(), new_y, new_width, total_height)
         
         # Update title label
-        self.title_label.setStyleSheet(f"color: #f8fafc; font-size: {int(16 * scale)}px; font-weight: bold;")
+        # ACCESSIBILITY: Calm slate-blue title matching palette
+        self.title_label.setStyleSheet(f"color: #a0b4c8; font-size: {int(16 * scale)}px; font-weight: bold;")
         
         # Update labels
         for label in [self.source_label, self.lang_label, self.translate_emoji_label]:
-            label.setStyleSheet(f"font-size: {int(16 * scale)}px;")
+            label.setStyleSheet(f"font-size: {int(16 * scale)}px; color: #a0aec0;")
         
         # Update status label
-        self.status_label.setStyleSheet(f"color: #94a3b8; font-size: {base_font}px;")
+        self.status_label.setStyleSheet(f"color: #718096; font-size: {base_font}px;")
         
         # Update checkboxes
+        # ACCESSIBILITY: Consistent slate-gray palette with single accent color (#4a6fa5)
         checkbox_style = f"""
             QCheckBox {{
-                color: #94a3b8;
+                color: #a0aec0;
                 font-size: {base_font}px;
             }}
             QCheckBox::indicator {{
-                width: {int(14 * scale)}px;
-                height: {int(14 * scale)}px;
-                border-radius: 3px;
-                border: 1px solid #475569;
-                background-color: #334155;
+                width: {int(18 * scale)}px;
+                height: {int(18 * scale)}px;
+                border-radius: 4px;
+                border: 1px solid #4a5568;
+                background-color: #2d3748;
+            }}
+            QCheckBox::indicator:checked {{
+                background-color: #4a6fa5;
+                border-color: #4a6fa5;
             }}
         """
-        self.offline_checkbox.setStyleSheet(checkbox_style + """
-            QCheckBox::indicator:checked {
-                background-color: #10b981;
-                border-color: #10b981;
-            }
-        """)
-        self.translate_checkbox.setStyleSheet(checkbox_style + """
-            QCheckBox::indicator:checked {
-                background-color: #f59e0b;
-                border-color: #f59e0b;
-            }
-        """)
-        self.show_original_checkbox.setStyleSheet(checkbox_style + """
-            QCheckBox::indicator:checked {
-                background-color: #8b5cf6;
-                border-color: #8b5cf6;
-            }
-        """)
-        
-        # Update simplify checkbox with scaled font
-        self.simplify_checkbox.setStyleSheet(checkbox_style + """
-            QCheckBox::indicator:checked {
-                background-color: #22c55e;
-                border-color: #22c55e;
-            }
-        """)
-        
-        # Update sign language checkbox with scaled font
-        self.sign_lang_checkbox.setStyleSheet(checkbox_style + """
-            QCheckBox::indicator:checked {
-                background-color: #ec4899;
-                border-color: #ec4899;
-            }
-        """)
-        
-        # Update ISL checkbox with scaled font (same style as sign language checkbox)
-        self.isl_checkbox.setStyleSheet(checkbox_style + """
-            QCheckBox::indicator:checked {
-                background-color: #8b5cf6;
-                border-color: #8b5cf6;
-            }
-        """)
+        self.offline_checkbox.setStyleSheet(checkbox_style)
+        self.translate_checkbox.setStyleSheet(checkbox_style)
+        self.show_original_checkbox.setStyleSheet(checkbox_style)
+        self.simplify_checkbox.setStyleSheet(checkbox_style)
+        self.sign_lang_checkbox.setStyleSheet(checkbox_style)
+        self.isl_checkbox.setStyleSheet(checkbox_style)
         
         # Update sign language display styling with scaled font
-        sign_lang_font = int(20 * scale)
+        # ACCESSIBILITY: Calm, subtle styling - blends with UI, not dominant
+        sign_lang_font = int(16 * scale)
         self.sign_language_display.setStyleSheet(f"""
             QLabel {{
-                background-color: rgba(236, 72, 153, 0.15);
-                color: #f472b6;
-                border: 2px solid #ec4899;
+                background-color: rgba(45, 55, 72, 0.6);
+                color: #a0aec0;
+                border: 1px solid #4a5568;
                 border-radius: 8px;
-                padding: {int(10 * scale)}px {int(15 * scale)}px;
+                padding: {int(8 * scale)}px {int(12 * scale)}px;
                 font-family: 'Segoe UI';
                 font-size: {sign_lang_font}px;
-                font-weight: bold;
             }}
         """)
-        self.sign_language_display.setMinimumHeight(int(50 * scale))
+        self.sign_language_display.setMinimumHeight(int(40 * scale))
         
         # Update combo boxes
+        # ACCESSIBILITY: Consistent slate-gray palette
         combo_style = f"""
             QComboBox {{
-                background-color: #334155; color: white;
-                border: 1px solid #475569; border-radius: 6px;
+                background-color: #2d3748; color: #e2e8f0;
+                border: 1px solid #4a5568; border-radius: 6px;
                 padding: {int(5 * scale)}px {int(10 * scale)}px; 
                 min-width: {int(100 * scale)}px;
                 font-size: {base_font}px;
             }}
             QComboBox::drop-down {{ border: none; }}
             QComboBox QAbstractItemView {{
-                background-color: #1e293b; color: white;
-                selection-background-color: #6366f1;
+                background-color: #2d3748; color: #e2e8f0;
+                selection-background-color: #4a6fa5;
             }}
         """
         self.source_combo.setStyleSheet(combo_style)
         self.lang_combo.setStyleSheet(combo_style)
-        self.translate_lang_combo.setStyleSheet(combo_style.replace("#6366f1", "#f59e0b"))
+        self.translate_lang_combo.setStyleSheet(combo_style)
         
-        # Special gradient style for interface language selector
+        # Clean style for interface language selector
+        # ACCESSIBILITY: Consistent slate-gray palette
         interface_lang_style = f"""
             QComboBox {{
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-                    stop:0 #4f46e5, stop:0.5 #7c3aed, stop:1 #a855f7);
-                color: white;
-                border: 2px solid #818cf8;
-                border-radius: {int(8 * scale)}px;
+                background-color: #2d3748;
+                color: #e2e8f0;
+                border: 1px solid #4a5568;
+                border-radius: {int(6 * scale)}px;
                 padding: {int(4 * scale)}px {int(10 * scale)}px;
                 min-width: {int(85 * scale)}px;
                 font-size: {int(12 * scale)}px;
-                font-weight: bold;
             }}
             QComboBox:hover {{
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-                    stop:0 #6366f1, stop:0.5 #8b5cf6, stop:1 #c084fc);
-                border: 2px solid #a5b4fc;
+                background-color: #3d4a5c;
+                border: 1px solid #4a6fa5;
             }}
             QComboBox::drop-down {{
                 border: none;
@@ -2638,15 +2614,15 @@ class CaptionOverlay(QMainWindow):
                 image: none;
                 border-left: {int(5 * scale)}px solid transparent;
                 border-right: {int(5 * scale)}px solid transparent;
-                border-top: {int(6 * scale)}px solid white;
+                border-top: {int(6 * scale)}px solid #a0aec0;
                 margin-right: {int(5 * scale)}px;
             }}
             QComboBox QAbstractItemView {{
-                background-color: #1e1b4b;
-                color: white;
-                selection-background-color: #7c3aed;
-                border: 2px solid #818cf8;
-                border-radius: 6px;
+                background-color: #2d3748;
+                color: #e2e8f0;
+                selection-background-color: #4a6fa5;
+                border: 1px solid #4a5568;
+                border-radius: 4px;
                 padding: {int(4 * scale)}px;
             }}
             QComboBox QAbstractItemView::item {{
@@ -2654,22 +2630,23 @@ class CaptionOverlay(QMainWindow):
                 border-radius: 4px;
             }}
             QComboBox QAbstractItemView::item:hover {{
-                background-color: #4c1d95;
+                background-color: #3d4a5c;
             }}
         """
         self.interface_lang_combo.setStyleSheet(interface_lang_style)
         
         # Update buttons
-        btn_size = int(30 * scale)
+        # ACCESSIBILITY: Primary action uses accent color, others use base
+        btn_size = int(32 * scale)
         self.start_btn.setFixedHeight(btn_size)
         self.start_btn.setStyleSheet(f"""
             QPushButton {{
-                background-color: #10b981; color: white;
+                background-color: #4a6fa5; color: #ffffff;
                 border: none; border-radius: 6px;
                 font-size: {base_font}px; font-weight: bold;
                 padding: 0 {int(15 * scale)}px;
             }}
-            QPushButton:hover {{ background-color: #34d399; }}
+            QPushButton:hover {{ background-color: #5a7fb5; }}
         """)
         
         for btn in [self.settings_btn, self.close_btn]:
@@ -2677,37 +2654,38 @@ class CaptionOverlay(QMainWindow):
         
         self.settings_btn.setStyleSheet(f"""
             QPushButton {{
-                background-color: #475569; color: white;
-                border: none; border-radius: 6px;
+                background-color: #2d3748; color: #e2e8f0;
+                border: 1px solid #4a5568; border-radius: 6px;
                 font-size: {int(16 * scale)}px;
             }}
-            QPushButton:hover {{ background-color: #64748b; }}
+            QPushButton:hover {{ background-color: #3d4a5c; border-color: #4a6fa5; }}
         """)
         
         self.close_btn.setStyleSheet(f"""
             QPushButton {{
-                background-color: #ef4444; color: white;
-                border: none; border-radius: 6px;
+                background-color: #2d3748; color: #a0aec0;
+                border: 1px solid #4a5568; border-radius: 6px;
                 font-size: {int(14 * scale)}px;
             }}
-            QPushButton:hover {{ background-color: #f87171; }}
+            QPushButton:hover {{ background-color: #5a3a3a; color: #ffa0a0; border-color: #7a4a4a; }}
         """)
         
         # Update zoom buttons
-        zoom_btn_size = int(24 * scale)
+        # ACCESSIBILITY: Larger touch targets (36px scaled), accent on hover
+        zoom_btn_size = int(36 * scale)
         self.zoom_out_btn.setFixedSize(zoom_btn_size, zoom_btn_size)
         self.zoom_in_btn.setFixedSize(zoom_btn_size, zoom_btn_size)
         zoom_btn_style = f"""
             QPushButton {{
-                background-color: #334155; color: white;
-                border: 1px solid #475569; border-radius: 4px;
-                font-size: {int(16 * scale)}px; font-weight: bold;
+                background-color: #2d3748; color: #e2e8f0;
+                border: 2px solid #4a5568; border-radius: 6px;
+                font-size: {int(20 * scale)}px; font-weight: bold;
             }}
-            QPushButton:hover {{ background-color: #475569; }}
+            QPushButton:hover {{ background-color: #4a6fa5; border-color: #4a6fa5; }}
         """
         self.zoom_out_btn.setStyleSheet(zoom_btn_style)
         self.zoom_in_btn.setStyleSheet(zoom_btn_style)
-        self.zoom_label.setStyleSheet(f"color: #94a3b8; font-size: {int(10 * scale)}px; min-width: {int(35 * scale)}px;")
+        self.zoom_label.setStyleSheet(f"color: #a0aec0; font-size: {int(12 * scale)}px; font-weight: bold; min-width: {int(45 * scale)}px;")
         
         # Update caption display font size based on zoom
         self._apply_caption_style()
@@ -2728,13 +2706,15 @@ class CaptionOverlay(QMainWindow):
         bg_g = int(bg_color[3:5], 16)
         bg_b = int(bg_color[5:7], 16)
         
+        # ACCESSIBILITY: Caption area is visually dominant with high contrast
+        # Larger padding, prominent border, centered focus
         caption_style = f"""
             QTextEdit {{
                 background-color: rgba({bg_r}, {bg_g}, {bg_b}, {bg_opacity});
                 color: {text_color};
-                border: 1px solid #334155;
-                border-radius: 8px;
-                padding: 10px;
+                border: 2px solid #4a6fa5;
+                border-radius: 10px;
+                padding: 14px 16px;
                 font-family: '{font_family}';
                 font-size: {scaled_caption_size}px;
             }}
@@ -2744,14 +2724,19 @@ class CaptionOverlay(QMainWindow):
         self.translation_display.setStyleSheet(caption_style)
         self.translation_display_2.setStyleSheet(caption_style)
         
+        # Set minimum height for caption displays to ensure visual prominence
+        min_caption_height = int(80 * scale)
+        self.caption_display.setMinimumHeight(min_caption_height)
+        self.translation_display.setMinimumHeight(min_caption_height)
+        
         # Update single-line ticker labels if they exist
         if hasattr(self, 'ticker_label') and self.ticker_label:
-            ticker_style = f"color: {text_color}; font-family: '{font_family}'; font-size: {scaled_caption_size}px;"
+            ticker_style = f"color: {text_color}; font-family: '{font_family}'; font-size: {scaled_caption_size}px; padding: 8px;"
             self.ticker_label.setStyleSheet(ticker_style)
         if hasattr(self, 'translation_ticker') and self.translation_ticker:
-            self.translation_ticker.setStyleSheet(f"color: {text_color}; font-family: '{font_family}'; font-size: {scaled_caption_size}px;")
+            self.translation_ticker.setStyleSheet(f"color: {text_color}; font-family: '{font_family}'; font-size: {scaled_caption_size}px; padding: 8px;")
         if hasattr(self, 'translation_ticker_2') and self.translation_ticker_2:
-            self.translation_ticker_2.setStyleSheet(f"color: {text_color}; font-family: '{font_family}'; font-size: {scaled_caption_size}px;")
+            self.translation_ticker_2.setStyleSheet(f"color: {text_color}; font-family: '{font_family}'; font-size: {scaled_caption_size}px; padding: 8px;")
     
     def _update_dual_display_visibility(self):
         """Update translation display visibility based on translation enabled + show original + dual captioning
