@@ -1,0 +1,67 @@
+# Code Quality Pipeline
+# Runs linting and code quality checks
+
+name: Code Quality
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  lint:
+    name: Lint & Format Check
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install linters
+        run: |
+          pip install flake8 black isort
+
+      - name: Check code formatting (Black)
+        run: |
+          black --check --diff . || echo "::warning::Code formatting issues found. Run 'black .' to fix."
+        continue-on-error: true
+
+      - name: Check import sorting (isort)
+        run: |
+          isort --check-only --diff . || echo "::warning::Import sorting issues found. Run 'isort .' to fix."
+        continue-on-error: true
+
+      - name: Lint with flake8
+        run: |
+          # Stop on syntax errors or undefined names
+          flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
+          # Warnings for other issues
+          flake8 . --count --exit-zero --max-complexity=10 --max-line-length=120 --statistics
+
+  security:
+    name: Security Check
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install safety
+        run: pip install safety
+
+      - name: Check for security vulnerabilities
+        run: |
+          pip install -r requirements.txt
+          safety check || echo "::warning::Security vulnerabilities found in dependencies"
+        continue-on-error: true

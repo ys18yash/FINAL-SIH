@@ -1,0 +1,154 @@
+# GitHub Actions Pipeline for Caption App
+# Builds Windows executable and creates releases
+
+name: Build Caption App
+
+on:
+  push:
+    branches: [main, master]
+    tags:
+      - "v*" # Trigger on version tags like v1.0.0
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch: # Allow manual trigger
+
+env:
+  PYTHON_VERSION: "3.11"
+  APP_NAME: CaptionApp
+
+jobs:
+  # ============================================
+  # Build Windows Executable
+  # ============================================
+  build-windows:
+    name: Build Windows Executable
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller
+          pip install webrtcvad-wheels
+
+      - name: Build executable
+        run: |
+          python -m PyInstaller `
+            --name=${{ env.APP_NAME }} `
+            --onedir `
+            --windowed `
+            --noconfirm `
+            --clean `
+            --hidden-import=PyQt5.sip `
+            --hidden-import=numpy.core._methods `
+            --hidden-import=numpy.lib.format `
+            --hidden-import=websocket `
+            --hidden-import=websocket._core `
+            --hidden-import=websocket._abnf `
+            --hidden-import=certifi `
+            --exclude-module=webrtcvad `
+            --exclude-module=faster_whisper `
+            --exclude-module=ctranslate2 `
+            --exclude-module=torch `
+            --exclude-module=matplotlib `
+            --exclude-module=scipy `
+            --exclude-module=pandas `
+            --add-data="config.example.json;." `
+            main.py
+
+      - name: Create config.json template
+        run: |
+          @"
+          {
+            "reverie_api_key": "YOUR_API_KEY_HERE",
+            "reverie_app_id": "YOUR_APP_ID_HERE",
+            "show_original_text": true,
+            "interface_language": "en"
+          }
+          "@ | Out-File -FilePath "dist/${{ env.APP_NAME }}/config.json" -Encoding utf8
+
+      - name: Copy README
+        run: |
+          Copy-Item "DISTRIBUTION_README.md" "dist/${{ env.APP_NAME }}/README.md"
+
+      - name: Create ZIP archive
+        run: |
+          Compress-Archive -Path "dist/${{ env.APP_NAME }}" -DestinationPath "${{ env.APP_NAME }}-Windows.zip"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.APP_NAME }}-Windows
+          path: ${{ env.APP_NAME }}-Windows.zip
+          retention-days: 30
+
+  # ============================================
+  # Run Tests (Optional)
+  # ============================================
+  test:
+    name: Run Tests
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest
+
+      - name: Run syntax check
+        run: |
+          python -m py_compile main.py
+          python -m py_compile caption_app/__init__.py
+          python -m py_compile caption_app/main_window.py
+          python -m py_compile caption_app/config.py
+          python -m py_compile caption_app/audio.py
+          python -m py_compile caption_app/translation.py
+          echo "All files passed syntax check!"
+
+  # ============================================
+  # Create Release (on tags)
+  # ============================================
+  release:
+    name: Create Release
+    needs: [build-windows, test]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download Windows artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ env.APP_NAME }}-Windows
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v1
+        with:
+          files: ${{ env.APP_NAME }}-Windows.zip
+          generate_release_notes: true
+          draft: false
+          prerelease: ${{ contains(github.ref, 'beta') || contains(github.ref, 'alpha') }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

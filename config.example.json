@@ -1,0 +1,11 @@
+{
+    "api_key": "YOUR_REVERIE_API_KEY_HERE",
+    "app_id": "YOUR_APP_ID_HERE",
+    "gemini_api_key": "YOUR_GEMINI_API_KEY_HERE",
+    "groq_api_key": "YOUR_GROQ_API_KEY_HERE",
+    "default_language": "hi",
+    "default_domain": "generic",
+    "translation_enabled": false,
+    "translation_target_lang": "en",
+    "show_original_text": false
+}
