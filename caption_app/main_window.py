@@ -3283,39 +3283,43 @@ class CaptionOverlay(QMainWindow):
             self.translation_display.setPlainText(display_text)
     
     def _display_translation_replace(self, original_text, translated_text, is_single_line):
-        """Replace pending original with translation (Show Original OFF)"""
+        """Replace pending original with translation (Show Original OFF)
+        
+        When Show Original is OFF, translation_display is shown and caption_display is hidden.
+        So we write translations to translation_display instead.
+        """
         if is_single_line:
-            # Single-line: Just show translation (discards old)
-            self.ticker_label.setText(translated_text)
+            # Single-line: Show translation in translation_ticker (visible when show_original is OFF)
+            self.translation_ticker.setText(translated_text)
             self.single_line_text = translated_text
         else:
-            # Multi-line: ACCUMULATE - replace pending markers, keep translated history
-            current_text = self.caption_display.toPlainText()
-            lines = current_text.split('\n')
+            # Multi-line: Write to translation_display (which is visible when show_original is OFF)
+            # Initialize translation lines storage
+            if not hasattr(self, '_replace_trans_lines'):
+                self._replace_trans_lines = []
             
-            new_lines = []
-            replaced = False
+            MAX_LINES = 3
             
-            for line in lines:
-                if line.endswith(' ⏳') and not replaced:
-                    # Replace first pending line with translation
-                    new_lines.append(translated_text)
-                    replaced = True
-                elif line.endswith(' ⏳'):
-                    # Skip additional pending lines
-                    continue
-                elif line.strip():
-                    new_lines.append(line)
+            # Avoid duplicates
+            if self._replace_trans_lines and translated_text.strip() == self._replace_trans_lines[-1].strip():
+                return
             
-            # If no pending found, just append translation
-            if not replaced:
-                new_lines.append(translated_text)
+            # Add new translation
+            self._replace_trans_lines.append(translated_text)
             
-            new_content = '\n'.join(new_lines)
-            self.caption_display.setPlainText(new_content)
-            self.partial_text = ""
+            # Remove oldest if exceeds max
+            while len(self._replace_trans_lines) > MAX_LINES:
+                self._replace_trans_lines.pop(0)
             
-            scrollbar = self.caption_display.verticalScrollBar()
+            # Display in translation_display (the visible widget when show_original is OFF)
+            display_text = '\n'.join(self._replace_trans_lines)
+            self.translation_display.setPlainText(display_text)
+            
+            # Store in history
+            if translated_text.strip() and (not self.translation_history or self.translation_history[-1] != translated_text.strip()):
+                self.translation_history.append(translated_text.strip())
+            
+            scrollbar = self.translation_display.verticalScrollBar()
             scrollbar.setValue(scrollbar.maximum())
     
     def on_translation_error(self, error_msg):
