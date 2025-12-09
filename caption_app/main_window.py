@@ -5,6 +5,7 @@ Main overlay window for displaying captions
 import sys
 import os
 import socket
+import numpy as np
 from PyQt5.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QPushButton, QComboBox, QSlider, QFrame,
@@ -29,6 +30,59 @@ from .translation import (
 from .simplification import SIMPLIFICATION_AVAILABLE, LightSimplifier
 from .sign_language import SIGN_LANGUAGE_AVAILABLE, SignLanguageWorker
 from .isl_display import ISL_AVAILABLE, ISLDisplayWidget
+
+
+# Theme definitions matching mobile app design
+THEMES = {
+    'dark': {
+        'bg_main': '#1a1040',           # Deep purple (like app screenshot)
+        'bg_card': '#252052',           # Purple card
+        'bg_input': '#252052',          # Input background
+        'bg_hover': '#302860',          # Hover state
+        'text_primary': '#ffffff',      # White text
+        'text_secondary': '#a0a0c0',    # Muted purple-gray
+        'text_muted': '#7070a0',        # More muted
+        'primary': '#9333EA',           # Vibrant purple (accent)
+        'primary_hover': '#a855f7',     # Lighter purple on hover
+        'secondary': '#7c3aed',         # Secondary purple
+        'success': '#22c55e',           # Green for start button
+        'success_hover': '#4ade80',     # Lighter green
+        'danger': '#ef4444',            # Red for close
+        'pink': '#e91e8c',              # Pink accent (like app)
+        'border': '#3d2a5c',            # Purple-tinted border
+        'border_focus': '#9333EA',      # Purple focus border
+        'toggle_bg': '#3d2a5c',         # Toggle off background
+        'toggle_active': '#e91e8c',     # Toggle on (pink)
+        'caption_bg': 'rgba(26, 16, 64, 0.92)',  # Caption background
+        'caption_border': '#e91e8c',    # Pink caption border
+        'caption_text': '#ffffff',      # White caption text
+        'card_radius': '16px',          # Rounded cards
+    },
+    'light': {
+        'bg_main': '#ede9fe',           # Light purple background
+        'bg_card': '#ffffff',           # White card
+        'bg_input': '#ffffff',          # White input
+        'bg_hover': '#f3e8ff',          # Hover state
+        'text_primary': '#1a1040',      # Dark text
+        'text_secondary': '#6b6b8a',    # Gray text
+        'text_muted': '#9090a0',        # Muted text
+        'primary': '#7c3aed',           # Purple (accent)
+        'primary_hover': '#6d28d9',     # Darker purple on hover
+        'secondary': '#9333EA',         # Secondary purple
+        'success': '#22c55e',           # Green for start button
+        'success_hover': '#16a34a',     # Darker green
+        'danger': '#dc2626',            # Red for close
+        'pink': '#e91e8c',              # Pink accent
+        'border': '#d8b4fe',            # Light purple border
+        'border_focus': '#7c3aed',      # Purple focus border
+        'toggle_bg': '#c4b5d0',         # Toggle off background
+        'toggle_active': '#e91e8c',     # Toggle on (pink)
+        'caption_bg': 'rgba(255, 255, 255, 0.95)',  # White caption bg
+        'caption_border': '#7c3aed',    # Purple caption border
+        'caption_text': '#1a1040',      # Dark caption text
+        'card_radius': '16px',          # Rounded cards
+    }
+}
 
 
 class CaptionOverlay(QMainWindow):
@@ -66,6 +120,9 @@ class CaptionOverlay(QMainWindow):
         # UI scale factor for accessibility
         self.ui_scale = 1.3  # 1.3 = 130%, can go from 0.7 to unlimited
         
+        # Theme setting
+        self.current_theme = 'dark'  # 'dark' or 'light'
+        
         # Resize handling
         self.resize_margin = 10  # Pixels from edge to trigger resize
         self.resizing = False
@@ -95,6 +152,7 @@ class CaptionOverlay(QMainWindow):
         self.simplifier = None
         self.simplify_timer = None  # Timer to trigger simplification after silence
         self.pending_simplify_text = ""  # Text waiting to be simplified
+        self.simplification_worker = None  # Worker for background simplification
         
         # Sign language recognition settings
         self.sign_language_enabled = False
@@ -134,7 +192,7 @@ class CaptionOverlay(QMainWindow):
         
     def init_ui(self):
         """Initialize the user interface"""
-        self.setWindowTitle("Live Captions")
+        self.setWindowTitle("AnuvadAI")
         self.setWindowFlags(
             Qt.WindowStaysOnTopHint | 
             Qt.FramelessWindowHint |
@@ -295,9 +353,9 @@ class CaptionOverlay(QMainWindow):
         self.interface_lang_combo.currentIndexChanged.connect(self.on_interface_lang_changed)
         # Interface lang combo will be added to bottom row, not header
         
-        self.title_label = QLabel("🎙️ Live Captions")
-        # ACCESSIBILITY: Calm slate-blue title, not overly bright
-        self.title_label.setStyleSheet("color: #a0b4c8; font-size: 14px; font-weight: bold;")
+        self.title_label = QLabel("AnuvadAI")
+        # ACCESSIBILITY: Purple accent title matching theme
+        self.title_label.setStyleSheet("color: #9333EA; font-size: 14px; font-weight: bold;")
         self.title_label.setCursor(QCursor(Qt.OpenHandCursor))
         header.addWidget(self.title_label)
         header.addStretch()
@@ -442,13 +500,28 @@ class CaptionOverlay(QMainWindow):
         self.settings_btn.clicked.connect(self.open_settings)
         header.addWidget(self.settings_btn)
         
+        # Theme toggle button (sun icon in dark mode = click to go light)
+        self.theme_btn = QPushButton("☀️")
+        self.theme_btn.setFixedSize(32, 32)
+        self.theme_btn.setStyleSheet("""
+            QPushButton {
+                background-color: #2d3748; color: #e2e8f0;
+                border: 1px solid #4a5568; border-radius: 6px;
+                font-size: 14px;
+            }
+            QPushButton:hover { background-color: #3d4a5c; border-color: #9333EA; }
+        """)
+        self.theme_btn.setToolTip("Switch to Light Theme")
+        self.theme_btn.clicked.connect(self.toggle_theme)
+        header.addWidget(self.theme_btn)
+        
         # Close button
         # ACCESSIBILITY: Subtle close button, red tint only on hover
         self.close_btn = QPushButton("✕")
         self.close_btn.setFixedSize(32, 32)
         self.close_btn.setStyleSheet("""
             QPushButton {
-                background-color: #2d3748; color: #a0aec0;0;
+                background-color: #2d3748; color: #a0aec0;
                 border: 1px solid #4a5568; border-radius: 6px;
             }
             QPushButton:hover { background-color: #5a3a3a; color: #ffa0a0; border-color: #7a4a4a; }
@@ -875,7 +948,7 @@ class CaptionOverlay(QMainWindow):
         settings_with_dual['dual_captioning_enabled'] = self.dual_captioning_enabled
         settings_with_dual['translation_target_lang_2'] = self.translation_target_lang_2
         
-        dialog = CaptionSettingsDialog(self, settings_with_dual)
+        dialog = CaptionSettingsDialog(self, settings_with_dual, theme=self.current_theme)
         if dialog.exec_() == QDialog.Accepted:
             new_settings = dialog.get_settings()
             
@@ -903,6 +976,37 @@ class CaptionOverlay(QMainWindow):
             
             # Update display visibility for dual mode
             self._update_dual_display_visibility()
+    
+    def toggle_theme(self):
+        """Toggle between dark and light theme"""
+        if self.current_theme == 'dark':
+            self.current_theme = 'light'
+            self.theme_btn.setText("🌙")
+            self.theme_btn.setToolTip("Switch to Dark Theme")
+        else:
+            self.current_theme = 'dark'
+            self.theme_btn.setText("☀️")
+            self.theme_btn.setToolTip("Switch to Light Theme")
+        self.apply_theme()
+    
+    def apply_theme(self):
+        """Apply the current theme to all UI elements - mobile app style"""
+        t = THEMES[self.current_theme]
+        
+        # Main window background
+        self.setStyleSheet(f"background-color: {t['bg_main']};")
+        
+        # Container styling with theme colors - rounded card style
+        self.container.setStyleSheet(f"""
+            #container {{
+                background-color: {t['bg_main']};
+                border-radius: 20px;
+                border: none;
+            }}
+        """)
+        
+        # Update all styled elements
+        self._apply_ui_scale()  # This will apply theme colors too
     
     def open_model_manager(self):
         """Open the Vosk model manager dialog"""
@@ -1823,10 +1927,11 @@ class CaptionOverlay(QMainWindow):
             try:
                 if self.sign_language_worker is None:
                     self.sign_language_worker = SignLanguageWorker()
-                    self.sign_language_worker.prediction_ready.connect(self.on_sign_prediction)
-                    self.sign_language_worker.frame_ready.connect(self.on_camera_frame)
-                    self.sign_language_worker.error_occurred.connect(self.on_sign_error)
-                    self.sign_language_worker.status_changed.connect(self.on_sign_status)
+                    # Use Qt.QueuedConnection to prevent freezing - signals cross thread boundary
+                    self.sign_language_worker.prediction_ready.connect(self.on_sign_prediction, Qt.QueuedConnection)
+                    self.sign_language_worker.frame_ready.connect(self.on_camera_frame, Qt.QueuedConnection)
+                    self.sign_language_worker.error_occurred.connect(self.on_sign_error, Qt.QueuedConnection)
+                    self.sign_language_worker.status_changed.connect(self.on_sign_status, Qt.QueuedConnection)
                 
                 if not self.sign_language_worker.isRunning():
                     self.sign_language_worker.start()
@@ -1933,6 +2038,10 @@ class CaptionOverlay(QMainWindow):
     def on_camera_frame(self, frame):
         """Handle camera frame from sign language worker - display in camera_display widget"""
         try:
+            # Skip if camera display is not visible
+            if not self.camera_display.isVisible():
+                return
+            
             import cv2
             # Convert BGR to RGB for Qt
             rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
@@ -1943,26 +2052,18 @@ class CaptionOverlay(QMainWindow):
             target_h = self.camera_display.height()
             
             if target_w > 0 and target_h > 0:
-                # Calculate scaling to fill the display (crop if needed)
-                scale_w = target_w / w
-                scale_h = target_h / h
-                scale = max(scale_w, scale_h)  # Use max to fill the area
+                # Fast resize using INTER_NEAREST for performance
+                resized = cv2.resize(rgb_frame, (target_w, target_h), interpolation=cv2.INTER_NEAREST)
                 
-                # Calculate new dimensions
-                new_w = int(w * scale)
-                new_h = int(h * scale)
+                # Make a contiguous copy
+                resized = np.ascontiguousarray(resized)
                 
-                # Resize the frame
-                resized = cv2.resize(rgb_frame, (new_w, new_h), interpolation=cv2.INTER_LINEAR)
-                
-                # Crop to target size (center crop)
-                start_x = (new_w - target_w) // 2
-                start_y = (new_h - target_h) // 2
-                cropped = resized[start_y:start_y + target_h, start_x:start_x + target_w]
-                
-                # Create QImage from the cropped frame
+                # Create QImage from the resized frame
                 bytes_per_line = ch * target_w
-                q_image = QImage(cropped.data, target_w, target_h, bytes_per_line, QImage.Format_RGB888)
+                q_image = QImage(resized.data, target_w, target_h, bytes_per_line, QImage.Format_RGB888)
+                
+                # Make a deep copy of the QImage to ensure data persists
+                q_image = q_image.copy()
                 
                 # Convert to pixmap and display
                 pixmap = QPixmap.fromImage(q_image)
@@ -1998,7 +2099,7 @@ class CaptionOverlay(QMainWindow):
         """Get all interface translations"""
         return {
             "en": {
-                "title": "🎙️ Live Captions",
+                "title": "AnuvadAI",
                 "translate": "Translate",
                 "show_original": "Show Original",
                 "offline": "Offline",
@@ -2016,7 +2117,7 @@ class CaptionOverlay(QMainWindow):
                 "copy": "Copy",
             },
             "hi": {
-                "title": "🎙️ लाइव कैप्शन",
+                "title": "AnuvadAI",
                 "translate": "अनुवाद",
                 "show_original": "मूल दिखाएं",
                 "offline": "ऑफ़लाइन",
@@ -2034,7 +2135,7 @@ class CaptionOverlay(QMainWindow):
                 "copy": "कॉपी",
             },
             "bn": {
-                "title": "🎙️ লাইভ ক্যাপশন",
+                "title": "AnuvadAI",
                 "translate": "অনুবাদ",
                 "show_original": "মূল দেখান",
                 "offline": "অফলাইন",
@@ -2052,7 +2153,7 @@ class CaptionOverlay(QMainWindow):
                 "copy": "কপি",
             },
             "ta": {
-                "title": "🎙️ நேரடி வசனங்கள்",
+                "title": "AnuvadAI",
                 "translate": "மொழிபெயர்",
                 "show_original": "மூலம் காட்டு",
                 "offline": "ஆஃப்லைன்",
@@ -2070,7 +2171,7 @@ class CaptionOverlay(QMainWindow):
                 "copy": "நகல்",
             },
             "te": {
-                "title": "🎙️ లైవ్ క్యాప్షన్స్",
+                "title": "AnuvadAI",
                 "translate": "అనువాదం",
                 "show_original": "అసలు చూపు",
                 "offline": "ఆఫ్‌లైన్",
@@ -2088,7 +2189,7 @@ class CaptionOverlay(QMainWindow):
                 "copy": "కాపీ",
             },
             "mr": {
-                "title": "🎙️ लाइव्ह कॅप्शन",
+                "title": "AnuvadAI",
                 "translate": "भाषांतर",
                 "show_original": "मूळ दाखवा",
                 "offline": "ऑफलाइन",
@@ -2106,7 +2207,7 @@ class CaptionOverlay(QMainWindow):
                 "copy": "कॉपी",
             },
             "gu": {
-                "title": "🎙️ લાઇવ કેપ્શન",
+                "title": "AnuvadAI",
                 "translate": "અનુવાદ",
                 "show_original": "મૂળ બતાવો",
                 "offline": "ઓફલાઇન",
@@ -2124,7 +2225,7 @@ class CaptionOverlay(QMainWindow):
                 "copy": "કૉપિ",
             },
             "kn": {
-                "title": "🎙️ ಲೈವ್ ಕ್ಯಾಪ್ಷನ್",
+                "title": "AnuvadAI",
                 "translate": "ಅನುವಾದ",
                 "show_original": "ಮೂಲ ತೋರಿಸಿ",
                 "offline": "ಆಫ್‌ಲೈನ್",
@@ -2142,7 +2243,7 @@ class CaptionOverlay(QMainWindow):
                 "copy": "ನಕಲು",
             },
             "ml": {
-                "title": "🎙️ ലൈവ് ക്യാപ്ഷൻ",
+                "title": "AnuvadAI",
                 "translate": "വിവർത്തനം",
                 "show_original": "മൂലം കാണുക",
                 "offline": "ഓഫ്‌ലൈൻ",
@@ -2160,7 +2261,7 @@ class CaptionOverlay(QMainWindow):
                 "copy": "പകർത്തുക",
             },
             "pa": {
-                "title": "🎙️ ਲਾਈਵ ਕੈਪਸ਼ਨ",
+                "title": "AnuvadAI",
                 "translate": "ਅਨੁਵਾਦ",
                 "show_original": "ਮੂਲ ਦਿਖਾਓ",
                 "offline": "ਔਫ਼ਲਾਈਨ",
@@ -2178,7 +2279,7 @@ class CaptionOverlay(QMainWindow):
                 "copy": "ਕਾਪੀ",
             },
             "or": {
-                "title": "🎙️ ଲାଇଭ୍ କ୍ୟାପ୍ସନ୍",
+                "title": "AnuvadAI",
                 "translate": "ଅନୁବାଦ",
                 "show_original": "ମୂଳ ଦେଖାଅ",
                 "offline": "ଅଫଲାଇନ୍",
@@ -2196,7 +2297,7 @@ class CaptionOverlay(QMainWindow):
                 "copy": "କପି",
             },
             "ur": {
-                "title": "🎙️ لائیو کیپشن",
+                "title": "AnuvadAI",
                 "translate": "ترجمہ",
                 "show_original": "اصل دکھائیں",
                 "offline": "آف لائن",
@@ -2214,7 +2315,7 @@ class CaptionOverlay(QMainWindow):
                 "copy": "کاپی",
             },
             "as": {
-                "title": "🎙️ লাইভ কেপচন",
+                "title": "AnuvadAI",
                 "translate": "অনুবাদ",
                 "show_original": "মূল দেখুৱাওক",
                 "offline": "অফলাইন",
@@ -2232,7 +2333,7 @@ class CaptionOverlay(QMainWindow):
                 "copy": "কপি",
             },
             "ne": {
-                "title": "🎙️ लाइभ क्याप्शन",
+                "title": "AnuvadAI",
                 "translate": "अनुवाद",
                 "show_original": "मूल देखाउनुहोस्",
                 "offline": "अफलाइन",
@@ -2250,7 +2351,7 @@ class CaptionOverlay(QMainWindow):
                 "copy": "कपी",
             },
             "sa": {
-                "title": "🎙️ प्रत्यक्ष शीर्षकाः",
+                "title": "AnuvadAI",
                 "translate": "अनुवादः",
                 "show_original": "मूलं दर्शयतु",
                 "offline": "अपरेखा",
@@ -2268,7 +2369,7 @@ class CaptionOverlay(QMainWindow):
                 "copy": "प्रतिलिपिः",
             },
             "kok": {
-                "title": "🎙️ लायव्ह कॅप्शन",
+                "title": "AnuvadAI",
                 "translate": "भाशांतर",
                 "show_original": "मूळ दाखयात",
                 "offline": "ऑफलायन",
@@ -2286,7 +2387,7 @@ class CaptionOverlay(QMainWindow):
                 "copy": "कॉपी",
             },
             "mai": {
-                "title": "🎙️ लाइव कैप्शन",
+                "title": "AnuvadAI",
                 "translate": "अनुवाद",
                 "show_original": "मूल देखाउ",
                 "offline": "ऑफलाइन",
@@ -2304,7 +2405,7 @@ class CaptionOverlay(QMainWindow):
                 "copy": "कॉपी",
             },
             "doi": {
-                "title": "🎙️ लाइव कैप्शन",
+                "title": "AnuvadAI",
                 "translate": "अनुवाद",
                 "show_original": "असली दस्सो",
                 "offline": "ऑफलाइन",
@@ -2322,7 +2423,7 @@ class CaptionOverlay(QMainWindow):
                 "copy": "कॉपी",
             },
             "sat": {
-                "title": "🎙️ ᱞᱟᱭᱤᱵ ᱠᱮᱯᱥᱚᱱ",
+                "title": "AnuvadAI",
                 "translate": "ᱛᱚᱨᱡᱚᱢᱟ",
                 "show_original": "ᱢᱩᱞ ᱫᱮᱠᱷᱟᱣ",
                 "offline": "ᱚᱯᱷᱞᱟᱭᱤᱱ",
@@ -2340,7 +2441,7 @@ class CaptionOverlay(QMainWindow):
                 "copy": "ᱠᱚᱯᱤ",
             },
             "ks": {
-                "title": "🎙️ لائیو کیپشن",
+                "title": "AnuvadAI",
                 "translate": "ترجمہٕ",
                 "show_original": "اصل ہاوِن",
                 "offline": "آف لائن",
@@ -2358,7 +2459,7 @@ class CaptionOverlay(QMainWindow):
                 "copy": "کاپی",
             },
             "mni": {
-                "title": "🎙️ লাইভ কেপশন",
+                "title": "AnuvadAI",
                 "translate": "অনুবাদ",
                 "show_original": "অশেংবা উৎখৌ",
                 "offline": "অফলাইন",
@@ -2376,7 +2477,7 @@ class CaptionOverlay(QMainWindow):
                 "copy": "কপি",
             },
             "sd": {
-                "title": "🎙️ لائيو ڪيپشن",
+                "title": "AnuvadAI",
                 "translate": "ترجمو",
                 "show_original": "اصل ڏيکاريو",
                 "offline": "آف لائن",
@@ -2394,7 +2495,7 @@ class CaptionOverlay(QMainWindow):
                 "copy": "ڪاپي",
             },
             "brx": {
-                "title": "🎙️ लाइभ केपसन",
+                "title": "AnuvadAI",
                 "translate": "राव सोलायनाय",
                 "show_original": "गिबि दिन्थि",
                 "offline": "अफलाइन",
@@ -2482,8 +2583,9 @@ class CaptionOverlay(QMainWindow):
             self._apply_ui_scale()
     
     def _apply_ui_scale(self):
-        """Apply the current UI scale to all elements"""
+        """Apply the current UI scale to all elements - mobile app style"""
         scale = self.ui_scale
+        t = THEMES[self.current_theme]  # Get current theme colors
         self.zoom_label.setText(f"{int(scale * 100)}%")
         
         # Scale base font sizes
@@ -2517,34 +2619,36 @@ class CaptionOverlay(QMainWindow):
         self.setMinimumSize(int(500 * scale), int(220 * scale))
         self.setGeometry(current_geo.x(), new_y, new_width, total_height)
         
-        # Update title label
-        # ACCESSIBILITY: Calm slate-blue title matching palette
-        self.title_label.setStyleSheet(f"color: #a0b4c8; font-size: {int(16 * scale)}px; font-weight: bold;")
+        # Update title label with theme color - purple accent
+        self.title_label.setStyleSheet(f"color: {t['text_primary']}; font-size: {int(18 * scale)}px; font-weight: bold;")
         
-        # Update labels
-        for label in [self.source_label, self.lang_label, self.translate_emoji_label]:
-            label.setStyleSheet(f"font-size: {int(16 * scale)}px; color: #a0aec0;")
+        # Update labels with theme colors - card-style sections
+        section_label_style = f"font-size: {int(13 * scale)}px; color: {t['primary']}; font-weight: 500;"
+        for label in [self.source_label, self.lang_label]:
+            label.setStyleSheet(section_label_style)
+        
+        self.translate_emoji_label.setStyleSheet(f"font-size: {int(16 * scale)}px; color: {t['text_secondary']};")
         
         # Update status label
-        self.status_label.setStyleSheet(f"color: #718096; font-size: {base_font}px;")
+        self.status_label.setStyleSheet(f"color: {t['text_muted']}; font-size: {base_font}px;")
         
-        # Update checkboxes
-        # ACCESSIBILITY: Consistent slate-gray palette with single accent color (#4a6fa5)
+        # Pink toggle switch style checkboxes (like mobile app)
+        pink = t.get('pink', '#e91e8c')
         checkbox_style = f"""
             QCheckBox {{
-                color: #a0aec0;
+                color: {t['text_secondary']};
                 font-size: {base_font}px;
+                spacing: 8px;
             }}
             QCheckBox::indicator {{
-                width: {int(18 * scale)}px;
-                height: {int(18 * scale)}px;
-                border-radius: 4px;
-                border: 1px solid #4a5568;
-                background-color: #2d3748;
+                width: {int(44 * scale)}px;
+                height: {int(24 * scale)}px;
+                border-radius: {int(12 * scale)}px;
+                border: none;
+                background-color: {t['toggle_bg']};
             }}
             QCheckBox::indicator:checked {{
-                background-color: #4a6fa5;
-                border-color: #4a6fa5;
+                background-color: {pink};
             }}
         """
         self.offline_checkbox.setStyleSheet(checkbox_style)
@@ -2554,138 +2658,135 @@ class CaptionOverlay(QMainWindow):
         self.sign_lang_checkbox.setStyleSheet(checkbox_style)
         self.isl_checkbox.setStyleSheet(checkbox_style)
         
-        # Update sign language display styling with scaled font
-        # ACCESSIBILITY: Calm, subtle styling - blends with UI, not dominant
+        # Update sign language display styling - card style
         sign_lang_font = int(16 * scale)
         self.sign_language_display.setStyleSheet(f"""
             QLabel {{
-                background-color: rgba(45, 55, 72, 0.6);
-                color: #a0aec0;
-                border: 1px solid #4a5568;
-                border-radius: 8px;
-                padding: {int(8 * scale)}px {int(12 * scale)}px;
+                background-color: {t['bg_card']};
+                color: {t['text_primary']};
+                border: 1px solid {t['border']};
+                border-radius: 12px;
+                padding: {int(12 * scale)}px {int(16 * scale)}px;
                 font-family: 'Segoe UI';
                 font-size: {sign_lang_font}px;
             }}
         """)
-        self.sign_language_display.setMinimumHeight(int(40 * scale))
+        self.sign_language_display.setMinimumHeight(int(44 * scale))
         
-        # Update combo boxes
-        # ACCESSIBILITY: Consistent slate-gray palette
+        # Update combo boxes with mobile app card style
         combo_style = f"""
             QComboBox {{
-                background-color: #2d3748; color: #e2e8f0;
-                border: 1px solid #4a5568; border-radius: 6px;
-                padding: {int(5 * scale)}px {int(10 * scale)}px; 
-                min-width: {int(100 * scale)}px;
-                font-size: {base_font}px;
+                background-color: {t['bg_card']}; 
+                color: {t['text_primary']};
+                border: 1px solid {t['border']}; 
+                border-radius: 12px;
+                padding: {int(10 * scale)}px {int(15 * scale)}px; 
+                min-width: {int(120 * scale)}px;
+                font-size: {large_font}px;
             }}
-            QComboBox::drop-down {{ border: none; }}
+            QComboBox:hover {{
+                border: 1px solid {t['primary']};
+            }}
+            QComboBox::drop-down {{ 
+                border: none; 
+                width: {int(30 * scale)}px;
+            }}
+            QComboBox::down-arrow {{
+                image: none;
+            }}
             QComboBox QAbstractItemView {{
-                background-color: #2d3748; color: #e2e8f0;
-                selection-background-color: #4a6fa5;
+                background-color: {t['bg_card']}; 
+                color: {t['text_primary']};
+                selection-background-color: {t['primary']};
+                border: 1px solid {t['border']};
+                border-radius: 8px;
             }}
         """
         self.source_combo.setStyleSheet(combo_style)
         self.lang_combo.setStyleSheet(combo_style)
         self.translate_lang_combo.setStyleSheet(combo_style)
         
-        # Clean style for interface language selector
-        # ACCESSIBILITY: Consistent slate-gray palette
-        interface_lang_style = f"""
-            QComboBox {{
-                background-color: #2d3748;
-                color: #e2e8f0;
-                border: 1px solid #4a5568;
-                border-radius: {int(6 * scale)}px;
-                padding: {int(4 * scale)}px {int(10 * scale)}px;
-                min-width: {int(85 * scale)}px;
-                font-size: {int(12 * scale)}px;
-            }}
-            QComboBox:hover {{
-                background-color: #3d4a5c;
-                border: 1px solid #4a6fa5;
-            }}
-            QComboBox::drop-down {{
-                border: none;
-                width: {int(20 * scale)}px;
-            }}
-            QComboBox::down-arrow {{
-                image: none;
-                border-left: {int(5 * scale)}px solid transparent;
-                border-right: {int(5 * scale)}px solid transparent;
-                border-top: {int(6 * scale)}px solid #a0aec0;
-                margin-right: {int(5 * scale)}px;
-            }}
-            QComboBox QAbstractItemView {{
-                background-color: #2d3748;
-                color: #e2e8f0;
-                selection-background-color: #4a6fa5;
-                border: 1px solid #4a5568;
-                border-radius: 4px;
-                padding: {int(4 * scale)}px;
-            }}
-            QComboBox QAbstractItemView::item {{
-                padding: {int(6 * scale)}px {int(10 * scale)}px;
-                border-radius: 4px;
-            }}
-            QComboBox QAbstractItemView::item:hover {{
-                background-color: #3d4a5c;
-            }}
-        """
-        self.interface_lang_combo.setStyleSheet(interface_lang_style)
+        # Interface language selector
+        self.interface_lang_combo.setStyleSheet(combo_style)
         
-        # Update buttons
-        # ACCESSIBILITY: Primary action uses accent color, others use base
-        btn_size = int(32 * scale)
+        # Update start button - Green like mobile app
+        btn_size = int(40 * scale)
         self.start_btn.setFixedHeight(btn_size)
         self.start_btn.setStyleSheet(f"""
             QPushButton {{
-                background-color: #4a6fa5; color: #ffffff;
-                border: none; border-radius: 6px;
-                font-size: {base_font}px; font-weight: bold;
-                padding: 0 {int(15 * scale)}px;
+                background-color: {t['success']}; 
+                color: #ffffff;
+                border: none; 
+                border-radius: 20px;
+                font-size: {large_font}px; 
+                font-weight: bold;
+                padding: 0 {int(25 * scale)}px;
+                text-transform: uppercase;
             }}
-            QPushButton:hover {{ background-color: #5a7fb5; }}
+            QPushButton:hover {{ 
+                background-color: {t['success_hover']}; 
+            }}
         """)
         
-        for btn in [self.settings_btn, self.close_btn]:
+        for btn in [self.settings_btn, self.theme_btn, self.close_btn]:
             btn.setFixedSize(btn_size, btn_size)
         
-        self.settings_btn.setStyleSheet(f"""
+        # Settings button - dark card style
+        secondary_btn_style = f"""
             QPushButton {{
-                background-color: #2d3748; color: #e2e8f0;
-                border: 1px solid #4a5568; border-radius: 6px;
+                background-color: {t['bg_card']}; 
+                color: {t['text_primary']};
+                border: 1px solid {t['border']}; 
+                border-radius: {int(10 * scale)}px;
                 font-size: {int(16 * scale)}px;
             }}
-            QPushButton:hover {{ background-color: #3d4a5c; border-color: #4a6fa5; }}
-        """)
+            QPushButton:hover {{ 
+                background-color: {t['bg_hover']}; 
+                border-color: {t['primary']}; 
+            }}
+        """
+        self.settings_btn.setStyleSheet(secondary_btn_style)
+        self.theme_btn.setStyleSheet(secondary_btn_style)
+        self.models_btn.setStyleSheet(secondary_btn_style)
+        self.models_btn.setFixedSize(btn_size, btn_size)
         
         self.close_btn.setStyleSheet(f"""
             QPushButton {{
-                background-color: #2d3748; color: #a0aec0;
-                border: 1px solid #4a5568; border-radius: 6px;
+                background-color: {t['bg_card']}; 
+                color: {t['text_secondary']};
+                border: 1px solid {t['border']}; 
+                border-radius: {int(10 * scale)}px;
                 font-size: {int(14 * scale)}px;
             }}
-            QPushButton:hover {{ background-color: #5a3a3a; color: #ffa0a0; border-color: #7a4a4a; }}
+            QPushButton:hover {{ 
+                background-color: {t['danger']}; 
+                color: white; 
+                border-color: {t['danger']}; 
+            }}
         """)
         
         # Update zoom buttons
-        # ACCESSIBILITY: Larger touch targets (36px scaled), accent on hover
         zoom_btn_size = int(36 * scale)
         self.zoom_out_btn.setFixedSize(zoom_btn_size, zoom_btn_size)
         self.zoom_in_btn.setFixedSize(zoom_btn_size, zoom_btn_size)
         zoom_btn_style = f"""
             QPushButton {{
-                background-color: #2d3748; color: #e2e8f0;
-                border: 2px solid #4a5568; border-radius: 6px;
-                font-size: {int(20 * scale)}px; font-weight: bold;
+                background-color: {t['bg_card']}; 
+                color: {t['text_primary']};
+                border: 1px solid {t['border']}; 
+                border-radius: 8px;
+                font-size: {int(18 * scale)}px; 
+                font-weight: bold;
             }}
-            QPushButton:hover {{ background-color: #4a6fa5; border-color: #4a6fa5; }}
+            QPushButton:hover {{ 
+                background-color: {t['primary']}; 
+                border-color: {t['primary']}; 
+                color: white; 
+            }}
         """
         self.zoom_out_btn.setStyleSheet(zoom_btn_style)
         self.zoom_in_btn.setStyleSheet(zoom_btn_style)
-        self.zoom_label.setStyleSheet(f"color: #a0aec0; font-size: {int(12 * scale)}px; font-weight: bold; min-width: {int(45 * scale)}px;")
+        self.zoom_label.setStyleSheet(f"color: {t['text_secondary']}; font-size: {int(12 * scale)}px; font-weight: bold; min-width: {int(45 * scale)}px;")
         
         # Update caption display font size based on zoom
         self._apply_caption_style()
@@ -2693,28 +2794,27 @@ class CaptionOverlay(QMainWindow):
     def _apply_caption_style(self):
         """Apply caption display styling with current zoom scale"""
         scale = self.ui_scale
+        t = THEMES[self.current_theme]  # Get current theme colors
         base_caption_size = self.caption_settings.get('font_size', 18)
         scaled_caption_size = int(base_caption_size * scale)
         
         font_family = self.caption_settings.get('font_family', 'Segoe UI')
-        text_color = self.caption_settings.get('text_color', '#f8fafc')
-        bg_color = self.caption_settings.get('bg_color', '#1e293b')
-        bg_opacity = self.caption_settings.get('bg_opacity', 80) / 100.0
+        # Always use theme's caption_text color for readability
+        text_color = t.get('caption_text', t['text_primary'])
+        bg_opacity = self.caption_settings.get('bg_opacity', 90) / 100.0
         
-        # Convert hex to rgba
-        bg_r = int(bg_color[1:3], 16)
-        bg_g = int(bg_color[3:5], 16)
-        bg_b = int(bg_color[5:7], 16)
+        # Use theme caption background for consistency
+        caption_bg = t['caption_bg']
+        pink = t.get('pink', '#e91e8c')
         
-        # ACCESSIBILITY: Caption area is visually dominant with high contrast
-        # Larger padding, prominent border, centered focus
+        # Caption area with pink accent border (like mobile app)
         caption_style = f"""
             QTextEdit {{
-                background-color: rgba({bg_r}, {bg_g}, {bg_b}, {bg_opacity});
+                background-color: {caption_bg};
                 color: {text_color};
-                border: 2px solid #4a6fa5;
-                border-radius: 10px;
-                padding: 14px 16px;
+                border: 2px solid {pink};
+                border-radius: 16px;
+                padding: 16px 20px;
                 font-family: '{font_family}';
                 font-size: {scaled_caption_size}px;
             }}
