@@ -1,0 +1,1485 @@
+# PART 12 — TESTING & VERIFICATION PLAYBOOK
+
+## Accessibility Platform
+
+### Real-Time Assistive Communication System
+
+**Final Master Project Documentation — Part 12**
+
+> **Purpose:** This document is the practical verification manual for the project. It defines what must be tested, how to test it, expected behavior, failure cases, pass criteria, and what must be verified before a feature can legitimately be marked **✅ COMPLETED**.
+
+---
+
+# 1. Testing Philosophy
+
+The project currently contains feature/model-oriented tests and development verification scripts, but it does not establish complete end-to-end automated coverage. 
+
+Therefore the final verification strategy is:
+
+```text
+Component Testing
+       ↓
+Integration Testing
+       ↓
+Failure Testing
+       ↓
+UI Testing
+       ↓
+Packaging Testing
+       ↓
+Clean-Machine Testing
+```
+
+The goal is **not** to create an enterprise testing framework.
+
+The goal is to prove:
+
+> **Every feature claimed in the portfolio actually works, fails safely, and remains functional inside the final application.**
+
+---
+
+# 2. Definition of Test Status
+
+### ✅ PASS
+
+Expected behavior observed.
+
+### ❌ FAIL
+
+Expected behavior not observed.
+
+### ⚠️ BLOCKED
+
+The test cannot be executed because a required dependency/model/device is unavailable.
+
+### 🟡 NEEDS INVESTIGATION
+
+Behavior is inconsistent or insufficiently verified.
+
+### ⏳ NOT TESTED
+
+No meaningful test has yet been performed.
+
+---
+
+# 3. Test Levels
+
+## Level 1 — Component
+
+Test one subsystem independently.
+
+Examples:
+
+```text
+AudioCapture
+VoskOfflineWorker
+TranslationWorker
+SignLanguageRecognizer
+```
+
+## Level 2 — Integration
+
+Test communication between components.
+
+Examples:
+
+```text
+Audio → STT → UI
+STT → Translation → UI
+STT → ISL → UI
+Webcam → Sign Recognition → UI
+```
+
+## Level 3 — System
+
+Test the complete desktop application.
+
+## Level 4 — Failure
+
+Intentionally create failures.
+
+## Level 5 — Packaging
+
+Run the same important workflows through the `.exe`.
+
+## Level 6 — Clean Environment
+
+Verify another developer can reproduce the application from documented setup instructions.
+
+---
+
+# 4. Test Environment
+
+The intended runtime environment is primarily:
+
+```text
+Windows 10/11
+Python 3.10+
+Microphone
+Windows audio output
+Optional webcam
+Internet for online services
+Required local models
+```
+
+The Windows dependency is especially important because system-audio capture relies on Windows audio functionality/WASAPI. 
+
+---
+
+# 5. Test Case Format
+
+Every important test should be recorded as:
+
+```text
+TEST ID:
+Feature:
+Preconditions:
+Steps:
+Expected Result:
+Actual Result:
+Status:
+Notes:
+```
+
+This makes the final project easier to verify and debug.
+
+---
+
+# 6. Test Group A — Application Startup
+
+## TEST-001 — Application Launch
+
+### Preconditions
+
+* Required runtime environment available.
+
+### Steps
+
+```text
+1. Start the application.
+2. Wait for the main UI.
+```
+
+### Expected
+
+* Application starts.
+* `CaptionOverlay` appears.
+* No unhandled exception occurs.
+* UI is responsive.
+
+### Pass criteria
+
+```text
+Application launches successfully.
+```
+
+---
+
+# 7. TEST-002 — UI Responsiveness
+
+### Steps
+
+1. Launch application.
+2. Start a feature.
+3. Interact with controls while processing occurs.
+
+### Expected
+
+* Buttons respond.
+* Window can move/resize.
+* UI remains responsive.
+* Long-running work does not freeze the GUI.
+
+### Why this matters
+
+The application uses worker threads specifically to keep expensive processing outside the GUI thread. 
+
+---
+
+# 8. Test Group B — Microphone Audio
+
+## TEST-010 — Microphone Detection
+
+### Preconditions
+
+A working microphone is connected.
+
+### Steps
+
+1. Open the application.
+2. Select microphone input.
+3. Start captioning.
+
+### Expected
+
+* Microphone initializes.
+* Audio is captured.
+* No device initialization error.
+
+### Status target
+
+✅ PASS required.
+
+---
+
+# 9. TEST-011 — Microphone Captioning
+
+### Steps
+
+1. Select microphone.
+2. Start captioning.
+3. Speak several sentences.
+
+### Expected
+
+```text
+Speech
+ ↓
+AudioCapture
+ ↓
+STT
+ ↓
+Caption
+```
+
+Live text should appear in the application.
+
+Microphone captioning is already implemented in source. 
+
+---
+
+# 10. TEST-012 — Silence Handling
+
+### Steps
+
+1. Start microphone captioning.
+2. Remain silent.
+3. Speak again.
+
+### Expected
+
+* No continuous meaningless captions during silence.
+* Speech resumes correctly afterward.
+* VAD/STT behavior remains stable.
+
+---
+
+# 11. Test Group C — System Audio
+
+## TEST-020 — Windows System Audio Capture
+
+### Preconditions
+
+Windows playback device available.
+
+### Steps
+
+1. Start a video/audio source.
+2. Select system audio.
+3. Start captioning.
+
+### Expected
+
+```text
+Windows Audio
+ ↓
+WASAPI Loopback
+ ↓
+AudioCapture
+ ↓
+STT
+ ↓
+Caption
+```
+
+System-audio capture is an implemented capability. 
+
+---
+
+# 12. TEST-021 — Combined Audio
+
+### Steps
+
+1. Select microphone + system audio.
+2. Play system audio.
+3. Speak simultaneously.
+
+### Expected
+
+Both sources enter the configured combined path without crashing or freezing the UI.
+
+Combined audio is implemented in the current application. 
+
+---
+
+# 13. Test Group D — Online STT
+
+## TEST-030 — Reverie Connection
+
+### Preconditions
+
+Valid API credentials + Internet.
+
+### Steps
+
+1. Select online mode.
+2. Start captioning.
+
+### Expected
+
+```text
+Audio
+ ↓
+STTWorker
+ ↓
+WebSocket
+ ↓
+Reverie
+ ↓
+Transcript
+```
+
+### Failure cases
+
+* invalid key
+* missing key
+* no Internet
+* service unavailable
+
+---
+
+# 14. TEST-031 — Partial Results
+
+### Steps
+
+Speak a sentence slowly.
+
+### Expected
+
+The caption may update while speech is still occurring, rather than waiting for the complete utterance.
+
+Partial/final recognition is part of the current implementation. 
+
+---
+
+# 15. TEST-032 — Final Results
+
+### Steps
+
+Speak a complete sentence and stop.
+
+### Expected
+
+The final caption should stabilize and represent the completed utterance.
+
+---
+
+# 16. TEST-033 — WebSocket Failure
+
+### Steps
+
+Simulate:
+
+* network removal
+* connection failure
+* service timeout
+
+### Expected
+
+* Error detected.
+* Worker does not crash the GUI.
+* Fallback/recovery behavior is triggered where configured.
+
+---
+
+# 17. Test Group E — Offline STT
+
+## TEST-040 — Vosk Model Load
+
+### Preconditions
+
+Correct Vosk model available.
+
+### Steps
+
+1. Select offline mode.
+2. Start captioning.
+
+### Expected
+
+```text
+Vosk Model
+ ↓
+Loaded
+ ↓
+VoskOfflineWorker
+ ↓
+Audio
+ ↓
+Transcript
+```
+
+### Current status
+
+The implementation exists, but model/runtime verification remains part of the finalization work. 
+
+---
+
+# 18. TEST-041 — Offline Without Internet
+
+### Steps
+
+1. Disable Internet.
+2. Start offline mode.
+3. Speak.
+
+### Expected
+
+Captions continue without network access.
+
+This proves the offline STT path is genuinely local.
+
+---
+
+# 19. TEST-042 — Missing Vosk Model
+
+### Steps
+
+Temporarily make the required model unavailable.
+
+### Expected
+
+* Clear model error/status.
+* Application does not crash.
+* Unaffected UI remains available.
+
+---
+
+# 20. Test Group F — Automatic Language Detection
+
+## TEST-050 — Language Detection
+
+### Preconditions
+
+Required SpeechBrain model available.
+
+### Steps
+
+1. Enable automatic language detection.
+2. Provide sufficiently long speech.
+
+### Expected
+
+```text
+Audio
+ ↓
+SpeechBrain
+ ↓
+Language + Confidence
+ ↓
+Validation
+ ↓
+STT Configuration
+```
+
+The current implementation contains confidence and duration safeguards. 
+
+---
+
+# 21. TEST-051 — Low Confidence
+
+### Steps
+
+Use unclear/short/noisy audio.
+
+### Expected
+
+The application should not blindly accept an unreliable language result.
+
+---
+
+# 22. TEST-052 — Manual Language Override
+
+### Steps
+
+1. Select a specific language.
+2. Enable/use manual mode.
+3. Speak.
+
+### Expected
+
+The configured source language is used rather than being unexpectedly replaced by automatic detection.
+
+---
+
+# 23. Test Group G — Online Translation
+
+## TEST-060 — Translation Success
+
+### Preconditions
+
+Valid Reverie credentials and translation configuration.
+
+### Steps
+
+1. Generate a caption.
+2. Enable translation.
+3. Select target language.
+
+### Expected
+
+```text
+Caption
+ ↓
+TranslationWorker
+ ↓
+Reverie
+ ↓
+Translated Text
+```
+
+The online translation implementation exists in source. 
+
+---
+
+# 24. TEST-061 — Translation Timeout
+
+### Steps
+
+Simulate network/API delay.
+
+### Expected
+
+* Timeout handled.
+* UI stays responsive.
+* Original caption remains available.
+* Application does not crash.
+
+---
+
+# 25. Test Group H — Offline Translation
+
+## TEST-070 — IndicTrans2 Load
+
+### Preconditions
+
+Required toolkit and model available.
+
+### Steps
+
+1. Enable offline translation.
+2. Translate sample text.
+
+### Expected
+
+Local translation completes.
+
+### Current status
+
+🟡 Implementation exists; model/toolkit runtime still requires verification. 
+
+---
+
+# 26. TEST-071 — English → Indic
+
+Test several supported English → Indic pairs.
+
+### Expected
+
+Valid translated output.
+
+---
+
+# 27. TEST-072 — Indic → English
+
+Test several supported Indic → English pairs.
+
+---
+
+# 28. TEST-073 — Indic → Indic
+
+Test:
+
+```text
+Indic A
+ ↓
+English
+ ↓
+Indic B
+```
+
+### Expected
+
+Correctly chained translation where the implementation supports the selected pair.
+
+---
+
+# 29. TEST-074 — Missing Translation Model
+
+### Steps
+
+Make the model unavailable.
+
+### Expected
+
+* Clear failure indication.
+* No GUI crash.
+* Original caption remains usable.
+
+---
+
+# 30. Test Group I — Text Simplification
+
+## TEST-080 — Local Simplification
+
+### Steps
+
+1. Produce a complex caption.
+2. Enable local simplification.
+
+### Expected
+
+```text
+Original Caption
+ ↓
+Local NLP
+ ↓
+Simplified Caption
+```
+
+---
+
+# 31. TEST-081 — Gemini Simplification
+
+### Preconditions
+
+Valid Gemini configuration.
+
+### Expected
+
+Caption is processed and a simplified result is returned.
+
+If Gemini is unavailable, the application should preserve the original text rather than failing the entire caption pipeline.
+
+---
+
+# 32. TEST-082 — Groq Simplification
+
+Same principle as Gemini.
+
+### Expected
+
+* successful simplified output when service is available
+* graceful fallback when unavailable
+
+The project documents both Groq and Gemini as current online simplification paths. 
+
+---
+
+# 33. TEST-083 — Partial Caption Simplification
+
+### Steps
+
+Generate rapidly changing partial captions.
+
+### Expected
+
+The application should avoid unnecessarily processing every transient caption.
+
+The current implementation maintains pending text/timing state for this purpose. 
+
+---
+
+# 34. Test Group J — ISL Visualization
+
+## TEST-090 — Phrase Match
+
+### Preconditions
+
+Corresponding phrase asset exists.
+
+### Expected
+
+Phrase-level ISL visualization is displayed.
+
+---
+
+# 35. TEST-091 — Word Match
+
+If a phrase asset is unavailable but word assets exist:
+
+### Expected
+
+Word-level assets are displayed.
+
+---
+
+# 36. TEST-092 — Letter Fallback
+
+If the word asset does not exist:
+
+### Expected
+
+The system falls back to letter-level visual assets.
+
+The current ISL implementation follows phrase → word → letter lookup. 
+
+---
+
+# 37. TEST-093 — Missing ISL Asset
+
+### Steps
+
+Remove or rename an expected asset.
+
+### Expected
+
+* Application handles the missing asset.
+* No unhandled crash.
+* Other captioning features continue.
+
+---
+
+# 38. Test Group K — Webcam Sign Recognition
+
+## TEST-100 — Camera Initialization
+
+### Preconditions
+
+Working webcam.
+
+### Expected
+
+Camera initializes and frames are processed.
+
+---
+
+# 39. TEST-101 — MediaPipe Hand Detection
+
+### Expected
+
+Hand landmarks are extracted from appropriate frames.
+
+---
+
+# 40. TEST-102 — Sign Model Loading
+
+### Expected
+
+The trained classifier loads successfully.
+
+### Current blocker
+
+The trained sign-recognition model is not included in the supplied archive. 
+
+Therefore this test may currently be:
+
+### ⚠️ BLOCKED
+
+until the correct model is located.
+
+---
+
+# 41. TEST-103 — Sign → Text
+
+Once the model is available:
+
+```text
+Webcam
+ ↓
+OpenCV
+ ↓
+MediaPipe
+ ↓
+Features
+ ↓
+Classifier
+ ↓
+Prediction
+ ↓
+Stabilization
+ ↓
+Text
+```
+
+### Expected
+
+Stable sign prediction reaches the desktop UI.
+
+---
+
+# 42. TEST-104 — Camera Failure
+
+### Steps
+
+Disconnect/disable the webcam.
+
+### Expected
+
+* Clear camera error.
+* Application remains alive.
+* Other features remain usable.
+
+---
+
+# 43. Test Group L — Network Resilience
+
+## TEST-110 — Online → Offline Fallback
+
+### Steps
+
+1. Start online STT.
+2. Begin captioning.
+3. Disable network.
+
+### Expected
+
+```text
+Online STT
+ ↓
+Failure Detection
+ ↓
+Fallback
+ ↓
+Vosk
+ ↓
+Captioning Continues
+```
+
+The source already contains network monitoring and fallback behavior. 
+
+---
+
+# 44. TEST-111 — Offline → Online Recovery
+
+### Steps
+
+1. Trigger offline fallback.
+2. Restore network.
+3. Allow recovery.
+
+### Expected
+
+```text
+Offline Vosk
+ ↓
+Network Restored
+ ↓
+Online Retry
+ ↓
+Reverie
+ ↓
+Online Captioning
+```
+
+---
+
+# 45. TEST-112 — User-Forced Offline Mode
+
+### Steps
+
+1. Explicitly select offline mode.
+2. Restore Internet.
+
+### Expected
+
+Automatic recovery should not override an explicit user choice unless the application's documented behavior specifies otherwise.
+
+---
+
+# 46. Test Group M — Worker Lifecycle
+
+## TEST-120 — Start
+
+Worker starts normally.
+
+## TEST-121 — Stop
+
+Worker stops without hanging.
+
+## TEST-122 — Restart
+
+Worker can be recreated after configuration/mode changes.
+
+## TEST-123 — Error Shutdown
+
+A worker encountering an error terminates cleanly.
+
+## TEST-124 — Application Shutdown
+
+Closing the application should not leave active worker threads, audio devices or network connections running.
+
+---
+
+# 47. Test Group N — Translation Queue
+
+## TEST-130 — Rapid Captions
+
+Generate:
+
+```text
+Caption A
+Caption B
+Caption C
+Caption D
+```
+
+rapidly.
+
+### Expected
+
+The system does not accumulate unlimited stale translation work.
+
+---
+
+# 48. TEST-131 — Target Language Change
+
+While a translation is pending:
+
+1. Change target language.
+2. Wait for output.
+
+### Expected
+
+New output follows the new target language rather than displaying obsolete translation state.
+
+---
+
+# 49. Test Group O — UI
+
+## TEST-140 — Settings
+
+Verify:
+
+* caption appearance
+* size
+* opacity
+* relevant settings
+
+## TEST-141 — Start/Stop
+
+Repeatedly start and stop.
+
+### Expected
+
+No duplicate workers or stale state.
+
+## TEST-142 — Clear/Copy
+
+Verify visible caption operations.
+
+---
+
+# 50. Test Group P — Security
+
+## TEST-150 — No Secrets in Repository
+
+Search the repository for:
+
+```text
+API keys
+tokens
+passwords
+private credentials
+```
+
+### Expected
+
+No real production credentials.
+
+---
+
+# 51. TEST-151 — Configuration Failure
+
+Remove credentials.
+
+### Expected
+
+Affected online features report configuration failure gracefully.
+
+---
+
+# 52. Test Group Q — Performance
+
+Performance testing should focus on:
+
+### UI latency
+
+Does the UI remain responsive?
+
+### CPU usage
+
+Does continuous audio/camera processing use unreasonable CPU?
+
+### Memory
+
+Does memory continuously grow during a long session?
+
+### Queue growth
+
+Do queues remain bounded?
+
+### Model loading
+
+Are heavy models loaded repeatedly?
+
+### Network latency
+
+How does the UI behave under slow external APIs?
+
+---
+
+# 53. Long-Running Session Test
+
+## TEST-160
+
+Run the application continuously for an extended period.
+
+During the session:
+
+* speak repeatedly
+* translate
+* simplify
+* display ISL
+* switch modes where supported
+* trigger network interruptions
+
+### Expected
+
+No:
+
+* uncontrolled memory growth
+* worker duplication
+* UI freeze
+* unrecoverable state
+* persistent stale queue growth
+
+---
+
+# 54. Test Group R — Packaging
+
+## TEST-170 — Build `.exe`
+
+Run the documented build procedure.
+
+### Expected
+
+PyInstaller/build process completes without missing-resource failures.
+
+---
+
+# 55. TEST-171 — Launch `.exe`
+
+Run the final executable independently of the development environment.
+
+### Expected
+
+Application starts successfully.
+
+---
+
+# 56. TEST-172 — Packaged Audio
+
+Verify:
+
+* microphone
+* system audio
+* combined audio
+
+---
+
+# 57. TEST-173 — Packaged AI
+
+Verify:
+
+* online STT
+* offline STT
+* translation
+* simplification
+* sign recognition
+* ISL
+
+---
+
+# 58. TEST-174 — Packaged Failure Handling
+
+Verify:
+
+* missing network
+* external API failure
+* missing model/resource
+* camera failure
+
+---
+
+# 59. Clean-Machine Test
+
+This is one of the strongest final tests.
+
+## TEST-180
+
+Use a Windows environment that was **not** the original development environment.
+
+Follow only the README/setup instructions.
+
+```text id="gq90ad"
+Fresh Windows
+    ↓
+Install / Copy Project
+    ↓
+Dependencies
+    ↓
+Models
+    ↓
+Configuration
+    ↓
+Run
+    ↓
+Test
+```
+
+### Pass criteria
+
+A developer can reproduce the documented features without undocumented assistance.
+
+---
+
+# 60. Regression Testing
+
+Every code change should trigger at least:
+
+```text
+Changed Feature
+      ↓
+Direct Test
+      ↓
+Related Workflow Test
+      ↓
+Startup Test
+      ↓
+Shutdown Test
+```
+
+For example, modifying STT should also test:
+
+* caption display
+* translation
+* simplification
+* ISL
+* fallback
+
+because they consume STT output.
+
+---
+
+# 61. Final Test Matrix
+
+| Area               | Component | Integration | Failure | `.exe` |
+| ------------------ | --------: | ----------: | ------: | -----: |
+| Startup            |         ✅ |           ✅ |       ✅ |      ✅ |
+| Microphone         |         ✅ |           ✅ |       ✅ |      ✅ |
+| System audio       |         ✅ |           ✅ |       ✅ |      ✅ |
+| Online STT         |         ✅ |           ✅ |       ✅ |      ✅ |
+| Offline STT        |         ✅ |           ✅ |       ✅ |      ✅ |
+| Language detection |         ✅ |           ✅ |       ✅ |      ✅ |
+| Translation        |         ✅ |           ✅ |       ✅ |      ✅ |
+| Simplification     |         ✅ |           ✅ |       ✅ |      ✅ |
+| ISL                |         ✅ |           ✅ |       ✅ |      ✅ |
+| Sign recognition   |         ✅ |           ✅ |       ✅ |      ✅ |
+| Fallback/recovery  |         — |           ✅ |       ✅ |      ✅ |
+| Worker lifecycle   |         ✅ |           ✅ |       ✅ |      ✅ |
+| Configuration      |         ✅ |           ✅ |       ✅ |      ✅ |
+
+---
+
+# 62. Minimum Release Gate
+
+The project must not be marked final until these tests pass:
+
+```text id="k2t6jf"
+✅ Application startup
+✅ Microphone captioning
+✅ System-audio captioning
+✅ Online STT
+✅ Offline STT
+✅ Translation
+✅ Simplification
+✅ ISL
+✅ Sign recognition — if claimed
+✅ Online → offline fallback
+✅ Offline → online recovery
+✅ Clean shutdown
+✅ Final .exe
+✅ Configuration/security check
+```
+
+---
+
+# 63. Current Testing Gaps
+
+Based on the current documentation, the major testing gaps are:
+
+* complete audio integration tests
+* complete STT integration tests
+* translation integration tests
+* webcam/sign tests
+* full UI tests
+* clean-machine installation tests
+* complete failure-path testing 
+
+These are **verification gaps**, not evidence that the corresponding source functionality doesn't exist.
+
+---
+
+# 64. Testing and Implementation Status Rules
+
+A feature should move from:
+
+```text
+🟡 Implemented / Unverified
+```
+
+to:
+
+```text
+✅ Completed
+```
+
+only after:
+
+```text id="ktoz2i"
+Implementation exists
+        +
+Required resource exists
+        +
+Normal workflow passes
+        +
+Failure workflow passes
+        +
+Integration passes
+        +
+Packaged version passes
+```
+
+---
+
+# 65. Test Evidence
+
+For final release, maintain lightweight evidence such as:
+
+```text id="2z3flq"
+Test ID
+Date
+Environment
+Result
+Screenshot/log if useful
+Notes
+```
+
+This is particularly useful for:
+
+* final `.exe`
+* sign recognition
+* online/offline fallback
+* model loading
+
+You do not need a massive QA reporting system.
+
+---
+
+# 66. Bug Classification
+
+When a test fails, classify it:
+
+### 🔴 Critical
+
+Application cannot perform a core function.
+
+### 🟠 High
+
+Important feature fails but core app remains usable.
+
+### 🟡 Medium
+
+Feature works with a non-critical defect.
+
+### 🟢 Low
+
+Cosmetic/minor issue.
+
+Then fix in priority order rather than randomly changing code.
+
+---
+
+# 67. Debugging Procedure
+
+When a test fails:
+
+```text id="af7jcn"
+1. Reproduce
+      ↓
+2. Identify exact failure layer
+      ↓
+3. Inspect logs/exception
+      ↓
+4. Trace data flow backward
+      ↓
+5. Fix smallest appropriate layer
+      ↓
+6. Re-run direct test
+      ↓
+7. Re-run integration test
+      ↓
+8. Re-run regression test
+      ↓
+9. Update documentation
+```
+
+---
+
+# 68. Do Not "Fix" Tests by Weakening Expectations
+
+The purpose of testing is to prove the actual product works.
+
+Do not:
+
+* hide errors
+* skip failed workflows
+* remove failing tests
+* mark blocked tests as passed
+* pretend a missing model exists
+
+Instead:
+
+> Record the actual state and fix the root cause.
+
+---
+
+# 69. Final Verification Checklist
+
+```text
+APPLICATION
+☐ Launch
+☐ UI responsiveness
+☐ Start/Stop
+☐ Clean shutdown
+
+AUDIO
+☐ Microphone
+☐ System audio
+☐ Combined audio
+
+STT
+☐ Reverie
+☐ Vosk
+☐ Partial results
+☐ Final results
+
+LANGUAGE
+☐ Manual selection
+☐ Automatic detection
+
+TRANSLATION
+☐ Online
+☐ Offline
+☐ Dual translation
+☐ Target-language switching
+
+SIMPLIFICATION
+☐ Local NLP
+☐ Groq
+☐ Gemini
+☐ Partial-caption timing
+
+ISL
+☐ Phrase
+☐ Word
+☐ Letter fallback
+☐ Missing asset handling
+
+SIGN RECOGNITION
+☐ Camera
+☐ MediaPipe
+☐ Model
+☐ Prediction
+☐ Stabilization
+☐ Missing model handling
+
+RELIABILITY
+☐ Network failure
+☐ STT timeout
+☐ Offline fallback
+☐ Online recovery
+
+PACKAGING
+☐ Build
+☐ Launch .exe
+☐ Resources
+☐ Models
+☐ APIs
+☐ Core workflows
+
+REPRODUCIBILITY
+☐ Fresh environment
+☐ README setup
+☐ Dependencies
+☐ Models
+☐ Configuration
+```
+
+---
+
+# 70. Definition of 100% Verified
+
+The project is **100% verified** when:
+
+```text id="n5j43d"
+Every claimed feature
+        ↓
+Has required dependency/resource
+        ↓
+Passes normal test
+        ↓
+Passes relevant failure test
+        ↓
+Works with the rest of the application
+        ↓
+Works in the packaged application
+        ↓
+Is documented accurately
+```
+
+---
+
+# 71. Part 12 — Final Summary
+
+### Current testing state
+
+**Partial automated/feature testing exists; complete end-to-end verification remains to be performed.**
+
+### Highest-priority tests
+
+1. Final `.exe`
+2. Offline Vosk
+3. Sign recognition/model
+4. Online/offline fallback
+5. Core end-to-end workflows
+6. Clean Windows environment
+
+### Testing principle
+
+> **Test the actual behavior of the application, not merely whether the code exists.**
+
+### Final release requirement
+
+> **A feature is only considered complete when its normal path, failure path, integration, and packaged runtime have all been verified.**
+
+### Result
+
+This document gives a future developer/AI a concrete procedure for moving the project from:
+
+**“implementation exists”**
+
+to:
+
+**“implementation is proven to work.”**

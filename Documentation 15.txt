@@ -1,0 +1,1119 @@
+# PART 15 — TECHNICAL DECISIONS, TRADE-OFFS & ENGINEERING RATIONALE
+
+## Accessibility Platform
+
+### Real-Time Assistive Communication System
+
+**Final Master Project Documentation — Part 15**
+
+> **Purpose:** This document records the important engineering decisions represented by the current implementation, the trade-offs they create, and safe interview explanations. It explicitly distinguishes **evidence from the codebase** from **reasonable engineering rationale**. A future developer or AI must not invent historical reasons that the source does not establish.
+
+---
+
+# 1. How to Interpret This Document
+
+There are two different questions:
+
+### A. What does the code prove?
+
+Example:
+
+> The application uses `QThread` workers.
+
+This is directly supported by the implementation/documentation. 
+
+### B. Why was it originally chosen?
+
+The code does **not necessarily record the original team's motivation**.
+
+Therefore interview explanations must distinguish:
+
+> **"The code shows..."**
+
+from:
+
+> **"An engineering reason for this design is..."**
+
+Never claim the second as a historical fact unless the project evidence supports it.
+
+---
+
+# 2. Decision — Python for the Desktop Application
+
+## Evidence
+
+The desktop application is implemented primarily in Python, with the core code under:
+
+```text
+main.py
+caption_app/
+```
+
+The application combines Python with PyQt5, audio libraries, ML libraries and API integrations.
+
+## Engineering rationale
+
+Python is well suited to this project because the application needs to integrate:
+
+* desktop UI
+* audio processing
+* WebSockets
+* NLP
+* computer vision
+* machine-learning inference
+* external AI services
+
+It also provides strong ecosystem support for the AI/ML components already used by the project.
+
+## Trade-off
+
+Python can make CPU-intensive real-time processing more demanding than a lower-level implementation, so the project relies on background workers and asynchronous processing.
+
+---
+
+# 3. Decision — PyQt5 for the Desktop UI
+
+## Evidence
+
+The application uses a PyQt5 interface centered around:
+
+```text
+CaptionOverlay(QMainWindow)
+```
+
+PyQt5 also provides the application's event-driven mechanism, signals/slots and `QThread` infrastructure. 
+
+## Engineering rationale
+
+A desktop GUI framework was needed because the product requires:
+
+* floating/desktop UI
+* audio/device interaction
+* real-time display
+* settings
+* direct Windows integration
+* background workers
+
+PyQt5 provides these capabilities within the same Python environment as the AI/ML components.
+
+## Trade-off
+
+The application becomes strongly tied to Qt's event-driven model and, in practice, to a desktop runtime rather than a browser environment.
+
+---
+
+# 4. Decision — Event-Driven Architecture
+
+## Evidence
+
+The application uses a Qt event loop and worker-to-UI communication through signals. 
+
+## Engineering rationale
+
+Real-time applications need to react to:
+
+* user interaction
+* audio arrival
+* transcription results
+* translation results
+* network events
+* camera frames
+* worker errors
+
+An event-driven architecture is therefore appropriate.
+
+## Trade-off
+
+Event-driven systems introduce more state transitions and lifecycle management than a simple sequential script.
+
+---
+
+# 5. Decision — Background `QThread` Workers
+
+## Evidence
+
+The project uses workers for:
+
+* audio processing
+* online STT
+* offline STT
+* language detection
+* translation
+* sign recognition. 
+
+## Engineering rationale
+
+The GUI thread must remain responsive.
+
+Long-running operations such as:
+
+* network communication
+* model inference
+* audio processing
+* camera processing
+
+should not block the GUI event loop.
+
+## Trade-off
+
+The project now has to manage:
+
+* worker lifecycle
+* signals
+* cleanup
+* shared state
+* race conditions
+* restart behavior
+
+---
+
+# 6. Decision — Qt Signals/Slots for Worker Communication
+
+## Evidence
+
+Workers communicate results/errors/status back to `CaptionOverlay` through Qt signals. 
+
+## Engineering rationale
+
+Signals provide a natural Qt mechanism for:
+
+```text
+Worker
+ ↓
+Signal
+ ↓
+UI
+```
+
+This avoids directly manipulating GUI widgets from background workers.
+
+## Trade-off
+
+Developers must understand signal/slot connections and worker lifecycle correctly.
+
+---
+
+# 7. Decision — WebSockets for Online STT
+
+## Evidence
+
+Online speech recognition uses a persistent WebSocket connection to Reverie. 
+
+## Engineering rationale
+
+Speech recognition is continuous.
+
+The application needs to:
+
+```text
+continuously send audio
++
+continuously receive transcription
+```
+
+A persistent bidirectional connection is more appropriate than repeatedly opening individual HTTP requests for small audio chunks.
+
+## Trade-off
+
+WebSockets introduce:
+
+* connection lifecycle
+* reconnection
+* timeout handling
+* asynchronous send/receive logic
+
+---
+
+# 8. Decision — `asyncio` Inside the STT Worker
+
+## Evidence
+
+The online STT architecture combines:
+
+```text
+QThread
++
+asyncio
++
+WebSocket
++
+Audio Queue
+```
+
+The send and receive operations are handled concurrently. 
+
+## Engineering rationale
+
+The worker needs to handle two continuous activities:
+
+```text
+Audio → Server
+Server → Transcript
+```
+
+without one blocking the other.
+
+## Trade-off
+
+Using both Qt concurrency and asyncio increases conceptual complexity.
+
+An interviewer may ask:
+
+> "Why not just use `asyncio`?"
+
+An honest answer:
+
+> The existing application uses Qt's worker model for separation from the GUI thread and asyncio for the WebSocket operations inside that worker. The combination matches the application's desktop event model but does increase complexity.
+
+---
+
+# 9. Decision — Bounded Audio Queue
+
+## Evidence
+
+The online STT worker uses an audio queue rather than sending arbitrary audio directly through the UI path.
+
+## Engineering rationale
+
+A queue provides buffering between:
+
+```text
+Audio Producer
+```
+
+and:
+
+```text
+Network Consumer
+```
+
+This is useful when network processing temporarily falls behind.
+
+A bounded queue also prevents unbounded memory growth.
+
+## Trade-off
+
+When the queue is full, some older audio may need to be discarded to keep the stream current.
+
+### Interview-safe explanation
+
+> "For a real-time system, current audio is generally more valuable than accumulating unlimited stale audio."
+
+---
+
+# 10. Decision — Microphone + System-Audio Support
+
+## Evidence
+
+The application supports:
+
+* microphone
+* Windows system audio
+* combined audio. 
+
+System audio uses Windows WASAPI loopback/PyAudioWPatch. 
+
+## Engineering rationale
+
+A deaf/hard-of-hearing user may need captions for:
+
+* direct conversation
+* videos
+* meetings
+* browser audio
+* system-generated speech
+
+Supporting both sources broadens the accessibility use cases.
+
+## Trade-off
+
+Windows-specific audio capture increases platform dependency.
+
+---
+
+# 11. Decision — Online + Offline STT
+
+## Evidence
+
+The project provides:
+
+```text
+Online → Reverie
+Offline → Vosk
+```
+
+The implementation contains fallback/recovery logic. 
+
+## Engineering rationale
+
+A real-time accessibility application should not necessarily become unusable when Internet connectivity fails.
+
+The hybrid architecture provides:
+
+```text
+Online capability
++
+Local resilience
+```
+
+## Trade-off
+
+The project must maintain:
+
+* two STT paths
+* two sets of dependencies
+* model management
+* mode switching
+* fallback logic
+
+This increases implementation complexity.
+
+---
+
+# 12. Decision — Vosk for Offline STT
+
+## Evidence
+
+The current offline implementation is Vosk through `VoskOfflineWorker`. 
+
+## Engineering rationale
+
+Vosk provides local speech-recognition capability and allows captioning without a network connection.
+
+## Trade-off
+
+Offline recognition requires:
+
+* local model files
+* model management
+* local compute resources
+
+The repository does not contain all Vosk model files. 
+
+---
+
+# 13. Decision — SpeechBrain for Automatic Language Detection
+
+## Evidence
+
+The application uses SpeechBrain with an ECAPA-TDNN language-identification model. 
+
+## Engineering rationale
+
+The application supports multiple spoken languages, so automatic language detection can help configure speech recognition.
+
+## Trade-off
+
+Language detection adds:
+
+* additional model loading
+* computation
+* potential uncertainty
+* another failure point
+
+That is why the application also supports manual source-language selection.
+
+---
+
+# 14. Decision — Manual Language Selection + Automatic Detection
+
+## Evidence
+
+Both mechanisms exist.
+
+The project explicitly supports manual source-language configuration alongside automatic detection. 
+
+## Engineering rationale
+
+Neither mechanism is universally optimal.
+
+### Automatic detection
+
+Convenient.
+
+### Manual selection
+
+Deterministic and useful when:
+
+* the spoken language is already known
+* detection confidence is low
+* the environment is noisy
+
+## Trade-off
+
+The application has to coordinate two possible sources of language state.
+
+---
+
+# 15. Decision — Online Reverie Translation + Offline IndicTrans2
+
+## Evidence
+
+Translation supports:
+
+```text
+Online → Reverie
+Offline → IndicTrans2
+```
+
+with a dedicated `TranslationWorker`. 
+
+## Engineering rationale
+
+This follows the same resilience principle as STT:
+
+```text
+Network available
+→ External service
+
+Network unavailable
+→ Local model
+```
+
+## Trade-off
+
+The application has to maintain:
+
+* external API integration
+* local translation models
+* language mapping
+* model loading
+* two processing paths
+
+---
+
+# 16. Decision — English Pivot for Indic-to-Indic Translation
+
+## Evidence
+
+The current implementation uses:
+
+```text
+Indic A
+ ↓
+English
+ ↓
+Indic B
+```
+
+for Indic-to-Indic translation. 
+
+## Engineering rationale
+
+The implementation uses the available English↔Indic model directions to support additional Indic-to-Indic combinations.
+
+## Trade-off
+
+This introduces an additional translation stage.
+
+Potential consequences include:
+
+* additional latency
+* two inference operations
+* possible compounding translation error
+
+### Interview-safe wording
+
+> "The current implementation uses English as a pivot for Indic-to-Indic translation. That is an implementation choice visible in the code; the original project does not document the historical reason for choosing that strategy."
+
+---
+
+# 17. Decision — Asynchronous Translation
+
+## Evidence
+
+Translation is handled through a dedicated `TranslationWorker`, with queues and stale-request handling. 
+
+## Engineering rationale
+
+Translation should not block live caption display.
+
+The caption pipeline can therefore continue while translation happens separately.
+
+## Trade-off
+
+Results may arrive later than their source captions, requiring stale-result handling.
+
+---
+
+# 18. Decision — Local NLP + LLM Simplification
+
+## Evidence
+
+The project contains multiple simplification approaches:
+
+```text
+SmartSimplifier
+LightSimplifier
+GroqSimplifier
+GeminiSimplifier
+HybridSimplifier
+```
+
+
+
+## Engineering rationale
+
+The project can use different approaches depending on the desired processing path.
+
+### Local NLP
+
+* less dependent on network
+* local execution
+
+### LLM
+
+* stronger contextual rewriting potential
+* requires external service
+
+## Trade-off
+
+Multiple strategies increase code and configuration complexity.
+
+---
+
+# 19. Decision — Graceful LLM Failure
+
+## Evidence
+
+The simplification implementation supports local and external paths.
+
+## Engineering rationale
+
+Simplification is an optional transformation.
+
+If an LLM is unavailable, the user should still receive the original caption.
+
+Thus:
+
+```text
+LLM failure
+    ↓
+Original caption remains usable
+```
+
+This prevents an optional AI enhancement from becoming a critical dependency for captioning.
+
+---
+
+# 20. Decision — OpenCV + MediaPipe for Sign Recognition
+
+## Evidence
+
+The sign pipeline uses:
+
+```text
+Webcam
+ ↓
+OpenCV
+ ↓
+MediaPipe
+ ↓
+Landmarks
+ ↓
+ML classifier
+```
+
+
+
+## Engineering rationale
+
+The architecture separates:
+
+1. camera acquisition
+2. hand detection
+3. feature extraction
+4. classification
+
+This provides structured features for the classifier rather than requiring the classifier to directly interpret complete raw frames.
+
+## Trade-off
+
+The pipeline depends on:
+
+* webcam quality
+* landmark detection quality
+* a compatible trained model
+* continuous frame processing
+
+---
+
+# 21. Decision — Prediction Stabilization
+
+## Evidence
+
+The implementation includes prediction stabilization in the sign pipeline. 
+
+## Engineering rationale
+
+Frame-by-frame classification can produce transient predictions.
+
+Stabilization helps convert noisy frame-level predictions into a more stable user-visible result.
+
+## Trade-off
+
+More stabilization can improve consistency but may also introduce latency.
+
+---
+
+# 22. Decision — Phrase → Word → Letter ISL Fallback
+
+## Evidence
+
+The ISL implementation follows:
+
+```text
+Phrase / Word lookup
+ ↓
+ISL GIF
+```
+
+and falls back:
+
+```text
+Word
+ ↓
+Letters
+ ↓
+Letter images
+```
+
+
+
+## Engineering rationale
+
+The system should continue producing an accessibility representation even when a complete phrase/word asset is unavailable.
+
+## Trade-off
+
+Letter-level fallback is less natural than phrase-level signing.
+
+---
+
+# 23. Decision — Local ISL Assets Instead of Generated Signs
+
+## Evidence
+
+The current implementation uses local ISL GIF/image assets.
+
+## Engineering rationale
+
+Asset lookup is predictable and relatively lightweight.
+
+## Trade-off
+
+The system is limited to the vocabulary/assets that actually exist.
+
+This should **not** be described as AI-generated sign language.
+
+---
+
+# 24. Decision — Central `CaptionOverlay` Orchestration
+
+## Evidence
+
+`CaptionOverlay` connects:
+
+* user controls
+* audio
+* STT
+* translation
+* simplification
+* sign recognition
+* ISL
+* network handling
+* worker lifecycle. 
+
+## Engineering rationale
+
+For the project's current scope, a central application coordinator provides a relatively direct way to coordinate multiple desktop features.
+
+## Trade-off
+
+The main window becomes highly responsible and increasingly coupled as features are added.
+
+### Future improvement
+
+A larger version could introduce:
+
+```text
+UI
+ ↓
+Application Controller
+ ├── Audio Service
+ ├── STT Service
+ ├── Translation Service
+ ├── Simplification Service
+ ├── Sign Service
+ └── ISL Service
+```
+
+This is an improvement opportunity, **not required work for the current final project**.
+
+---
+
+# 25. Decision — Configuration Separated From Processing
+
+## Evidence
+
+`config.py` handles API credentials/default settings/service configuration. 
+
+## Engineering rationale
+
+Environment-specific values should not be mixed throughout feature code.
+
+## Trade-off
+
+Configuration must be correctly loaded and maintained.
+
+---
+
+# 26. Decision — Model Metadata in `constants.py`
+
+## Evidence
+
+`constants.py` contains language definitions, Vosk metadata and model-resolution support. 
+
+## Engineering rationale
+
+Separating static model/language information from processing logic makes the feature code easier to reason about.
+
+---
+
+# 27. Decision — Separate Supporting Sign Project
+
+## Evidence
+
+`Handwave-main/` is present as a supporting sign-language-related project containing data collection, training/model-related material and supporting code. It is not the active desktop entry point; the desktop integration occurs through `caption_app/sign_language.py`. 
+
+## Engineering rationale
+
+The supporting project contains training/development material that is distinct from the runtime desktop integration.
+
+## Trade-off
+
+Keeping multiple project layers in one repository can make the repository harder to understand.
+
+This is one reason repository cleanup is part of the remaining work.
+
+---
+
+# 28. Important Trade-Off — Local vs Cloud AI
+
+The project effectively uses:
+
+```text
+              AI Processing
+                   │
+          ┌────────┴────────┐
+          ▼                 ▼
+        Local             Cloud
+          │                 │
+ Vosk / SpeechBrain   Reverie / Groq /
+ IndicTrans2          Gemini
+```
+
+### Advantages
+
+* local resilience
+* external-service capability
+* more flexible feature paths
+
+### Disadvantages
+
+* more dependencies
+* larger setup complexity
+* model management
+* API credentials
+* more failure modes
+
+This hybrid architecture is one of the main technical characteristics of the project.
+
+---
+
+# 29. Important Trade-Off — Real-Time vs Accuracy
+
+The system is fundamentally real-time.
+
+This creates a trade-off:
+
+```text
+Lower latency
+      ↕
+Potentially less complete/less stable processing
+```
+
+For example:
+
+* partial STT results improve responsiveness
+* prediction stabilization improves stability but may add delay
+* LLM processing can improve simplification but adds network latency
+
+Therefore the project optimizes for a useful **real-time accessibility experience**, not maximum offline model accuracy at any cost.
+
+---
+
+# 30. Important Trade-Off — Reliability vs Complexity
+
+The online/offline architecture improves resilience:
+
+```text
+Online STT
+   ↓
+Failure
+   ↓
+Offline Vosk
+```
+
+But it also introduces more complexity:
+
+* multiple workers
+* multiple models
+* state transitions
+* fallback logic
+* recovery logic
+
+This is an appropriate engineering trade-off for an application whose core purpose depends on continued caption availability.
+
+---
+
+# 31. Decisions We Should NOT Claim Historically
+
+The documentation does **not** establish the original team motivation for every technology choice.
+
+Do not say:
+
+> "We chose PyQt5 because our team decided X after comparing five frameworks."
+
+unless that is actually recorded.
+
+Do not say:
+
+> "We chose Vosk because it had exactly Y% better accuracy."
+
+unless benchmark data exists.
+
+Do not say:
+
+> "We chose Reverie because it was the fastest API."
+
+unless the project contains such evidence.
+
+Instead use:
+
+> **"The implementation uses X. An engineering reason this fits the requirement is Y."**
+
+That is honest and interview-safe.
+
+---
+
+# 32. Interview-Safe "Why X?" Answers
+
+## Why PyQt5?
+
+> "The application is a Windows desktop accessibility tool, so we needed a GUI framework with event-driven interaction and background-worker support. The existing implementation uses PyQt5 for the interface, signals/slots and QThreads."
+
+## Why QThread?
+
+> "The application performs continuous audio, network and model-processing tasks. Moving those workloads to workers keeps the GUI responsive."
+
+## Why WebSockets for STT?
+
+> "Speech recognition is a continuous stream, so a persistent bidirectional connection is appropriate for sending audio and receiving transcription results."
+
+## Why online + offline STT?
+
+> "The application needs to remain useful when Internet connectivity is unavailable or unstable, so it has both Reverie and local Vosk paths."
+
+## Why MediaPipe?
+
+> "The sign pipeline uses hand landmarks as structured features before classification, which separates hand detection from the classifier."
+
+## Why phrase/word/letter ISL fallback?
+
+> "It allows the application to provide an accessible representation even when a direct phrase or word asset isn't available."
+
+## Why local + cloud AI?
+
+> "Different features have different requirements. Local models provide offline capability, while external services provide additional speech, translation or LLM functionality."
+
+---
+
+# 33. Architecture Decisions That Are Already Final
+
+For the current project, the following should be treated as stable unless a real implementation problem requires change:
+
+```text
+✅ Python + PyQt5
+✅ Event-driven UI
+✅ QThread workers
+✅ Qt signals/slots
+✅ AudioCapture abstraction
+✅ Reverie WebSocket STT
+✅ Vosk offline STT
+✅ TranslationWorker
+✅ Local + external translation
+✅ Local + LLM simplification
+✅ OpenCV + MediaPipe sign pipeline
+✅ Phrase/word/letter ISL
+✅ Online/offline STT fallback
+```
+
+These are already part of the current architecture rather than proposed future technologies. 
+
+---
+
+# 34. Decisions That Still Require Resolution
+
+These are not architecture decisions so much as **implementation/release decisions**:
+
+### Sign-model packaging
+
+Where the trained sign model is located and how it reaches the runtime.
+
+### Local-model distribution
+
+How Vosk, SpeechBrain and IndicTrans2 models are obtained.
+
+### Final executable resource strategy
+
+Bundled vs external model/resource directories.
+
+### Repository organization
+
+How supporting/legacy material is separated.
+
+These should be resolved based on the actual remaining files and final runtime requirements.
+
+---
+
+# 35. What We Should Not Change Just for Resume Value
+
+Do not add technologies just to create a longer stack.
+
+For example, do not add:
+
+* Node.js
+* Express
+* PostgreSQL
+* Redis
+* BullMQ
+* microservices
+* Kubernetes
+
+to this project merely because they appear attractive for SDE roles.
+
+Your other projects already demonstrate those kinds of backend/full-stack technologies.
+
+This project's differentiation is:
+
+> **Real-time software + concurrency + device integration + APIs + AI/ML**
+
+---
+
+# 36. Technical Debt vs Required Completion
+
+## Technical debt
+
+* central orchestration coupling
+* repository duplication/legacy material
+* incomplete automated integration coverage
+* model distribution complexity
+
+## Required completion
+
+* resolve sign model
+* verify local models
+* verify dependencies
+* verify workflows
+* verify `.exe`
+* verify clean-machine setup
+
+Do not confuse optional architectural improvements with release blockers.
+
+---
+
+# 37. Final Technical Decision Matrix
+
+| Decision                   | Current Implementation | Benefit                        | Trade-off                      |
+| -------------------------- | ---------------------- | ------------------------------ | ------------------------------ |
+| Python                     | ✅                      | AI/ML + application ecosystem  | CPU/performance considerations |
+| PyQt5                      | ✅                      | Desktop UI + event model       | Desktop/Qt coupling            |
+| QThreads                   | ✅                      | Responsive UI                  | Concurrency complexity         |
+| Signals/Slots              | ✅                      | Safe worker → UI communication | More event-driven state        |
+| WebSockets                 | ✅                      | Streaming STT                  | Connection management          |
+| Bounded queues             | ✅                      | Controlled memory/current data | Possible dropped stale data    |
+| Online + Offline STT       | ✅                      | Resilience                     | More code/models               |
+| SpeechBrain LID            | ✅                      | Automatic language selection   | Extra model/computation        |
+| Reverie + IndicTrans2      | ✅                      | Online/offline translation     | Two translation paths          |
+| Local + LLM simplification | ✅                      | Flexible AI capability         | Dependency complexity          |
+| OpenCV + MediaPipe         | ✅                      | Structured sign pipeline       | Model/camera dependencies      |
+| Prediction stabilization   | ✅                      | Stable sign output             | Added latency                  |
+| Phrase/word/letter ISL     | ✅                      | Robust asset fallback          | Limited by asset vocabulary    |
+| Central `CaptionOverlay`   | ✅                      | Direct orchestration           | Coupling                       |
+
+---
+
+# 38. Final Engineering Philosophy
+
+The project follows a practical pattern:
+
+```text id="wqicv5"
+Real-Time Input
+      ↓
+Asynchronous Processing
+      ↓
+Local / External Intelligence
+      ↓
+Accessible Output
+      ↓
+Failure Recovery
+```
+
+The strongest engineering decisions are therefore not the number of technologies used, but the way they are combined to maintain:
+
+* responsiveness
+* accessibility
+* resilience
+* modular processing
+* practical deployment
+
+---
+
+# 39. Part 15 — Final Summary
+
+### Core architectural decisions
+
+**Python, PyQt5, worker threads, signals/slots, queues**
+
+### Communication decisions
+
+**WebSockets for streaming STT, HTTP/API calls for request-based services**
+
+### AI decisions
+
+**Hybrid local + external processing**
+
+### Reliability decision
+
+**Online + offline STT with fallback/recovery**
+
+### CV decision
+
+**OpenCV + MediaPipe + ML classification**
+
+### ISL decision
+
+**Phrase → Word → Letter asset fallback**
+
+### Main architectural trade-off
+
+**The system gains resilience and feature breadth at the cost of greater dependency and state-management complexity.**
+
+### Main maintainability trade-off
+
+**Central `CaptionOverlay` simplifies orchestration but creates coupling.**
+
+### Most important interview principle
+
+> **Explain what the code actually does, give engineering rationale separately, and never invent historical decision-making that the project cannot prove.**

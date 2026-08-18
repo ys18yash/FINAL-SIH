@@ -1,0 +1,1498 @@
+# PART 16 — TROUBLESHOOTING, KNOWN FAILURE MODES & DIAGNOSTIC GUIDE
+
+## Accessibility Platform
+
+### Real-Time Assistive Communication System
+
+**Final Master Project Documentation — Part 16**
+
+> **Purpose:** This is the practical troubleshooting and failure-analysis reference for the project. It explains the expected failure boundaries, symptoms, likely causes, diagnostic steps, relevant modules, and appropriate responses. It is designed so a future developer or AI can debug the project without relying on undocumented knowledge from the original development environment.
+
+---
+
+# 1. Troubleshooting Philosophy
+
+The application contains several independent subsystems:
+
+```text
+UI
+ ↓
+Audio
+ ↓
+STT
+ ↓
+Language
+ ↓
+Translation / Simplification / ISL
+ ↓
+Sign Recognition
+ ↓
+Packaging / Runtime
+```
+
+When something fails, do **not** immediately modify the UI or create a workaround.
+
+Instead:
+
+```text
+Observed Failure
+      ↓
+Identify Layer
+      ↓
+Check Logs / Exception
+      ↓
+Check Dependency / Model / Configuration
+      ↓
+Trace Data Flow
+      ↓
+Fix Root Cause
+      ↓
+Test Direct Path
+      ↓
+Test Integration
+```
+
+---
+
+# 2. General Diagnostic Order
+
+For almost any problem, check in this order:
+
+```text
+1. Does the application launch?
+2. Is the correct source code being executed?
+3. Is the required dependency installed?
+4. Is the required model/resource available?
+5. Is configuration valid?
+6. Is the hardware available?
+7. Is the external service reachable?
+8. Is the relevant worker running?
+9. Is the result signal reaching the UI?
+10. Does the packaged `.exe` behave differently?
+```
+
+This prevents debugging the wrong layer.
+
+---
+
+# 3. Failure Classification
+
+### 🔴 Critical
+
+Core application cannot operate.
+
+### 🟠 High
+
+Important feature unavailable.
+
+### 🟡 Medium
+
+Feature works inconsistently or with limitations.
+
+### 🟢 Low
+
+Minor/cosmetic issue.
+
+### ⚠️ Environment
+
+Problem caused by:
+
+* missing model
+* missing dependency
+* hardware
+* credentials
+* OS configuration
+
+---
+
+# 4. Application Does Not Start
+
+## Symptom
+
+`python main.py` fails immediately or the executable does not launch.
+
+## First checks
+
+```text
+main.py
+PyQt5
+Python version
+requirements
+configuration
+```
+
+The active application starts through `main.py` and creates the PyQt5 application/`CaptionOverlay`. 
+
+## Diagnostic sequence
+
+```text
+python main.py
+   ↓
+Read traceback
+   ↓
+Identify first project/module failure
+   ↓
+Check dependency
+   ↓
+Check configuration
+```
+
+### Common causes
+
+* dependency missing
+* import error
+* incompatible Python environment
+* invalid configuration
+* wrong active project copy
+
+### Important
+
+The repository contains supporting/alternate material, so make sure the **root `main.py` + root `caption_app/`** are the active application. 
+
+---
+
+# 5. `ModuleNotFoundError`
+
+## Symptom
+
+Example:
+
+```text
+ModuleNotFoundError: No module named 'X'
+```
+
+## Diagnostic process
+
+### Step 1
+
+Determine which feature imports the package.
+
+### Step 2
+
+Check:
+
+```text
+requirements.txt
+actual imports
+feature-specific setup
+```
+
+### Step 3
+
+Determine whether it is:
+
+* core dependency
+* optional feature dependency
+* model/toolkit dependency
+* development-only dependency
+
+Do not blindly install packages until you understand which subsystem requires them.
+
+---
+
+# 6. Application Starts but UI Freezes
+
+## Symptom
+
+The window becomes unresponsive while:
+
+* speech recognition
+* translation
+* simplification
+* sign recognition
+
+is active.
+
+## Likely area
+
+GUI-thread blocking.
+
+The application is designed around workers specifically to avoid this problem. Worker processing runs separately and communicates using Qt signals. 
+
+## Inspect
+
+```text
+caption_app/main_window.py
+caption_app/stt_workers.py
+caption_app/translation.py
+caption_app/sign_language.py
+```
+
+## Check for
+
+* blocking network calls in GUI code
+* model inference in GUI thread
+* direct camera processing in GUI handlers
+* waiting synchronously for workers
+
+---
+
+# 7. Worker Starts but No Result Appears
+
+## Symptom
+
+The worker appears to start, but the UI receives nothing.
+
+## Diagnostic flow
+
+```text
+Worker
+ ↓
+Did processing actually start?
+ ↓
+Did worker produce result?
+ ↓
+Was signal emitted?
+ ↓
+Is signal connected?
+ ↓
+Does CaptionOverlay handler run?
+ ↓
+Does UI update?
+```
+
+## Relevant areas
+
+```text
+caption_app/main_window.py
+caption_app/stt_workers.py
+caption_app/translation.py
+caption_app/sign_language.py
+```
+
+Signals are the application's primary worker-to-UI communication mechanism. 
+
+---
+
+# 8. Microphone Not Working
+
+## Symptom
+
+No audio is captured from the microphone.
+
+## Relevant file
+
+```text
+caption_app/audio.py
+```
+
+The active audio abstraction is `AudioCapture`, which supports microphone input. 
+
+## Check
+
+```text
+☐ Microphone connected
+☐ Windows microphone permission
+☐ Correct input device selected
+☐ sounddevice works
+☐ Sample rate accepted
+☐ AudioCapture initialized
+```
+
+---
+
+# 9. System Audio Not Working
+
+## Symptom
+
+Microphone works, but Windows/browser/video audio is not captured.
+
+## Relevant technologies
+
+* PyAudioWPatch
+* WASAPI loopback
+* Windows audio subsystem
+
+System-audio capture is specifically designed around WASAPI loopback. 
+
+## Check
+
+```text
+☐ Windows output device exists
+☐ Correct playback device selected
+☐ WASAPI loopback available
+☐ PyAudioWPatch installed
+☐ Correct source selected in application
+```
+
+### Important
+
+This is a **Windows-specific runtime path**.
+
+---
+
+# 10. Combined Audio Not Working
+
+## Symptom
+
+Microphone and system audio work separately but not together.
+
+## Diagnostic flow
+
+```text
+Microphone
+     ↓
+AudioCapture
+```
+
+and:
+
+```text
+System Audio
+     ↓
+AudioCapture
+```
+
+must both be functioning before testing the combined path.
+
+Then check:
+
+```text
+combined input
+ ↓
+normalization/resampling
+ ↓
+STT
+```
+
+Do not debug STT until the combined audio stream itself is confirmed.
+
+---
+
+# 11. Online STT Does Not Connect
+
+## Symptom
+
+Online captioning starts but Reverie never connects.
+
+## Relevant module
+
+```text
+caption_app/stt_workers.py
+```
+
+## Check
+
+```text
+☐ Internet available
+☐ API key valid
+☐ App ID valid
+☐ Source language valid
+☐ Domain configuration valid
+☐ WebSocket endpoint reachable
+☐ Worker started
+```
+
+Online STT requires network connectivity and valid API configuration. 
+
+---
+
+# 12. Online STT Authentication Failure
+
+## Symptom
+
+Connection fails even though Internet works.
+
+## Likely causes
+
+* invalid API key
+* invalid App ID
+* expired/incorrect credentials
+* incorrect configuration
+
+## Diagnostic
+
+Check configuration without exposing the actual secret.
+
+Verify:
+
+```text
+api_key
+app_id
+```
+
+Do not paste real credentials into logs, GitHub issues, screenshots or documentation.
+
+---
+
+# 13. Online STT Connects but No Transcription
+
+## Possible causes
+
+```text
+Connection succeeds
+      ↓
+Audio not being sent
+```
+
+or:
+
+```text
+Audio sent
+      ↓
+Receiver not processing
+```
+
+or:
+
+```text
+Server result
+      ↓
+Signal not emitted/received
+```
+
+## Diagnostic order
+
+```text
+AudioCapture
+ ↓
+Queue size
+ ↓
+STTWorker send loop
+ ↓
+WebSocket receiver
+ ↓
+Transcript parser
+ ↓
+Qt signal
+ ↓
+CaptionOverlay
+```
+
+The online architecture intentionally separates continuous audio sending from transcription reception. 
+
+---
+
+# 14. Online STT Timeout
+
+## Symptom
+
+No response arrives for a prolonged period.
+
+## Expected behavior
+
+The application should detect an unhealthy connection and enter its failure-handling path.
+
+The source/documentation includes watchdog/network monitoring and fallback logic. 
+
+## Diagnostic
+
+Check:
+
+```text
+network state
+last response
+worker state
+fallback condition
+```
+
+---
+
+# 15. Online → Offline Fallback Does Not Happen
+
+## Symptom
+
+Reverie fails but Vosk does not start.
+
+## Inspect
+
+```text
+caption_app/main_window.py
+caption_app/stt_workers.py
+```
+
+## Check
+
+```text
+☐ Failure signal emitted
+☐ Fallback enabled
+☐ User did not explicitly force offline/online behavior incorrectly
+☐ Vosk model exists
+☐ Vosk worker can start
+☐ Previous STT worker stopped
+```
+
+The fallback behavior is implemented, but real runtime failure testing remains part of final verification. 
+
+---
+
+# 16. Offline Vosk Does Not Start
+
+## Symptom
+
+Offline mode is selected but recognition does not begin.
+
+## Most likely issue
+
+Missing/incompatible Vosk model.
+
+The repository does not bundle all Vosk models, while the application contains model-management logic. 
+
+## Check
+
+```text
+☐ Vosk installed
+☐ Correct model downloaded
+☐ Model path valid
+☐ Language mapping valid
+☐ Model loads
+☐ Audio reaches Vosk worker
+```
+
+---
+
+# 17. Vosk Model Loading Error
+
+## Symptom
+
+Application starts but offline recognition reports a model error.
+
+## Diagnostic sequence
+
+```text
+Required Language
+      ↓
+Model Resolution
+      ↓
+Expected Path
+      ↓
+Directory Exists?
+      ↓
+Model Structure Correct?
+      ↓
+Load
+```
+
+Check `constants.py` and the model-management/loading logic in `stt_workers.py`.
+
+---
+
+# 18. Offline STT Works but Recognition Is Poor
+
+## Possible causes
+
+* wrong language model
+* noisy audio
+* incorrect sample rate
+* VAD configuration
+* unsuitable recording conditions
+* model limitations
+
+Do not immediately modify the model code.
+
+First verify:
+
+```text
+input audio
+language
+sample format
+model
+```
+
+The offline implementation includes VAD and an energy-based fallback. 
+
+---
+
+# 19. Automatic Language Detection Not Working
+
+## Symptom
+
+The application remains on the wrong language or never detects one.
+
+## Relevant module
+
+```text
+caption_app/stt_workers.py
+```
+
+## Check
+
+```text
+☐ SpeechBrain installed
+☐ ECAPA-TDNN model available
+☐ Sufficient audio duration
+☐ Confidence threshold
+☐ Supported language
+☐ Detection cooldown
+```
+
+The current implementation includes several safeguards around language detection. 
+
+---
+
+# 20. Automatic Language Detection Gives Wrong Language
+
+## Important distinction
+
+This may not indicate a code bug.
+
+Possible causes:
+
+* short audio
+* noisy audio
+* ambiguous speech
+* unsupported language
+* low-confidence model output
+
+The application supports manual language selection for exactly these situations.
+
+---
+
+# 21. Online Translation Not Working
+
+## Relevant file
+
+```text
+caption_app/translation.py
+```
+
+The project supports online Reverie translation and offline IndicTrans2. 
+
+## Check
+
+```text
+☐ API key
+☐ App ID
+☐ Source language
+☐ Target language
+☐ Domain
+☐ Network
+☐ HTTP response
+```
+
+---
+
+# 22. Translation Gives Original Text Back
+
+This may actually indicate intended failure handling.
+
+The online translation implementation is designed to preserve usable original text when translation fails.
+
+Therefore distinguish:
+
+```text
+Translation failed gracefully
+```
+
+from:
+
+```text
+Translation pipeline is broken
+```
+
+Investigate logs/exceptions before changing behavior.
+
+---
+
+# 23. Offline Translation Not Working
+
+## Relevant technologies
+
+```text
+IndicTrans2
+PyTorch
+Transformers
+IndicTransToolkit
+```
+
+## Check
+
+```text
+☐ Toolkit installed
+☐ Model available
+☐ Tokenizer available
+☐ Model loads
+☐ Correct language mapping
+```
+
+The project uses separate English→Indic and Indic→English paths, with English as the pivot for Indic→Indic translation. 
+
+---
+
+# 24. Indic-to-Indic Translation Fails
+
+## Example
+
+```text
+Kannada
+ ↓
+English
+ ↓
+Hindi
+```
+
+If this fails, diagnose each stage separately:
+
+```text
+Kannada → English
+```
+
+then:
+
+```text
+English → Hindi
+```
+
+Do not debug the combined pipeline as a single black box.
+
+---
+
+# 25. Simplification Not Working
+
+## Relevant file
+
+```text
+caption_app/simplification.py
+```
+
+Multiple strategies exist:
+
+* local NLP
+* Groq
+* Gemini
+* hybrid approaches. 
+
+## Diagnose
+
+First determine which simplifier is actually active.
+
+Then test that path independently.
+
+---
+
+# 26. Gemini Not Working
+
+## Check
+
+```text
+☐ API key
+☐ Model available
+☐ Network
+☐ Request timeout
+☐ Response content
+```
+
+Do not make captioning itself dependent on Gemini.
+
+The simplification feature should degrade gracefully.
+
+---
+
+# 27. Groq Not Working
+
+Use the same diagnostic pattern:
+
+```text
+Configuration
+ ↓
+Credential
+ ↓
+Network
+ ↓
+Request
+ ↓
+Response
+ ↓
+Output
+```
+
+A failure should not terminate the core captioning workflow.
+
+---
+
+# 28. Simplification Triggers Too Frequently
+
+## Symptom
+
+The application makes excessive simplification requests.
+
+## Relevant area
+
+```text
+caption_app/simplification.py
+caption_app/main_window.py
+```
+
+The application has simplification state/timing logic designed to avoid processing every rapidly changing partial caption.
+
+The correct fix is to inspect that state/timing mechanism before adding arbitrary rate limits.
+
+---
+
+# 29. ISL Visualization Not Appearing
+
+## Relevant file
+
+```text
+caption_app/isl_display.py
+```
+
+## Diagnostic order
+
+```text
+Text received?
+    ↓
+ISL feature enabled?
+    ↓
+Phrase lookup
+    ↓
+Word lookup
+    ↓
+Letter fallback
+    ↓
+Asset exists?
+    ↓
+Asset loaded?
+    ↓
+UI display
+```
+
+The actual design uses phrase/word lookup with letter fallback. 
+
+---
+
+# 30. ISL Phrase Missing
+
+This is not automatically a code failure.
+
+The application intentionally supports:
+
+```text
+Phrase
+ ↓
+Word
+ ↓
+Letter
+```
+
+Therefore a missing phrase asset should allow the system to continue with word/letter fallback.
+
+---
+
+# 31. ISL Asset Path Failure
+
+## Symptom
+
+Assets exist in the repository but are not found.
+
+This is particularly likely after packaging.
+
+## Check
+
+```text
+source path
+vs
+packaged resource path
+```
+
+If source mode works but `.exe` mode fails, suspect packaging/resource resolution rather than the ISL logic itself.
+
+---
+
+# 32. Webcam Not Working
+
+## Relevant module
+
+```text
+caption_app/sign_language.py
+```
+
+## Check
+
+```text
+☐ Webcam exists
+☐ Camera permissions
+☐ Correct camera index
+☐ OpenCV initializes
+☐ Frames are received
+```
+
+Do not debug the ML model until the raw camera feed works.
+
+---
+
+# 33. MediaPipe Detects No Hand
+
+Possible causes:
+
+* poor lighting
+* hand outside frame
+* camera quality
+* incorrect processing
+* hand orientation
+
+This is not necessarily an ML classifier bug.
+
+First verify that landmarks are actually being generated.
+
+---
+
+# 34. Sign Model Cannot Load
+
+This is currently the most important known unresolved failure mode.
+
+The current source contains the sign-recognition pipeline but the trained inference model is absent from the supplied archive. 
+
+## Diagnostic order
+
+```text
+Model expected?
+ ↓
+Model exists?
+ ↓
+Correct format?
+ ↓
+Correct path?
+ ↓
+Compatible input features?
+ ↓
+Model loads?
+```
+
+Do not retrain or replace the classifier until the original model situation is understood.
+
+---
+
+# 35. Sign Predictions Are Unstable
+
+If the model loads but predictions jump between labels:
+
+```text
+Frame 1 → A
+Frame 2 → B
+Frame 3 → A
+Frame 4 → C
+```
+
+check:
+
+* landmark quality
+* feature normalization
+* classifier input
+* stabilization logic
+
+The project already includes prediction stabilization. 
+
+---
+
+# 36. Translation/Simplification Results Appear Out of Order
+
+## Likely issue
+
+Stale asynchronous results.
+
+The translation subsystem specifically includes queueing and stale-request handling. 
+
+## Diagnostic model
+
+```text
+Current text = C
+Old request = A
+Old response arrives later
+```
+
+The UI should not blindly accept A.
+
+Inspect:
+
+```text
+request ID
+timestamp/state
+worker queue
+result validation
+```
+
+before modifying the architecture.
+
+---
+
+# 37. Duplicate Workers
+
+## Symptom
+
+After repeated Start/Stop or mode changes:
+
+* duplicate captions
+* duplicate translations
+* repeated API calls
+* multiple camera streams
+* high CPU
+
+## Likely cause
+
+Worker lifecycle bug.
+
+## Check
+
+```text
+Create
+ ↓
+Start
+ ↓
+Stop
+ ↓
+Wait/Cleanup
+ ↓
+Create new worker
+```
+
+Do not start a replacement worker before the previous one has been properly stopped unless the architecture explicitly permits it.
+
+---
+
+# 38. Application Does Not Close Cleanly
+
+## Symptoms
+
+* process remains active
+* microphone remains occupied
+* camera remains active
+* background worker remains running
+
+## Investigate
+
+```text
+caption_app/main_window.py
+worker stop logic
+audio cleanup
+camera cleanup
+WebSocket cleanup
+```
+
+Expected:
+
+```text
+Stop workers
+ ↓
+Release resources
+ ↓
+Close connections
+ ↓
+Exit
+```
+
+---
+
+# 39. High CPU Usage
+
+## Possible sources
+
+* continuous STT
+* MediaPipe frame processing
+* sign ML inference
+* local translation
+* unnecessary repeated simplification
+
+## Diagnostic approach
+
+Measure first.
+
+Do not arbitrarily reduce processing frequency unless you know which subsystem is responsible.
+
+---
+
+# 40. High Memory Usage
+
+## Check
+
+```text
+☐ Queue growth
+☐ Repeated model loading
+☐ Camera frame retention
+☐ Worker duplication
+☐ Unbounded cached results
+```
+
+The online STT architecture uses bounded audio buffering specifically to avoid uncontrolled queue growth.
+
+---
+
+# 41. `.EXE` Works Differently From Source
+
+## Symptom
+
+```text
+python main.py
+```
+
+works, but:
+
+```text
+Application.exe
+```
+
+does not.
+
+## First suspects
+
+```text
+1. Resource paths
+2. Model paths
+3. Missing packaged dependency
+4. Native library
+5. Configuration location
+6. Working-directory assumptions
+```
+
+Do not assume the source code itself is wrong.
+
+Packaging creates a different runtime environment.
+
+The repository already contains PyInstaller-related infrastructure, but the final executable still requires independent verification. 
+
+---
+
+# 42. `.EXE` Cannot Find ISL Assets
+
+Likely cause:
+
+> Relative path assumptions that were valid from the source repository no longer resolve correctly in the packaged environment.
+
+Check:
+
+```text
+resource path construction
+PyInstaller resource inclusion
+runtime base path
+```
+
+This should be fixed in the packaging/resource layer rather than by duplicating assets throughout the application.
+
+---
+
+# 43. `.EXE` Cannot Find Models
+
+Use the same diagnostic sequence:
+
+```text
+Model bundled?
+      OR
+Model external?
+      ↓
+Expected path
+      ↓
+Actual path
+      ↓
+Load
+```
+
+The final deployment must explicitly define the model strategy.
+
+---
+
+# 44. GitHub Actions Build Failure
+
+The repository contains GitHub Actions workflows. 
+
+If CI fails:
+
+```text
+Check workflow
+ ↓
+Python version
+ ↓
+Dependencies
+ ↓
+OS
+ ↓
+Native packages
+ ↓
+Model/resource availability
+ ↓
+Packaging step
+```
+
+Do not assume local Windows build success implies CI compatibility.
+
+---
+
+# 45. Legacy Code Confusion
+
+## Symptom
+
+Two files/directories appear to implement similar functionality.
+
+This repository contains supporting/alternate material, including `Handwave-main/`. 
+
+## Rule
+
+The active desktop application is:
+
+```text
+main.py
+    ↓
+root caption_app/
+```
+
+Do not modify an alternate copy without proving it is used by the active build.
+
+---
+
+# 46. Old README Says Whisper
+
+This is a known documentation/version mismatch.
+
+The older README still describes:
+
+```text
+Whisper
+faster-whisper
+```
+
+for offline STT. 
+
+The current implementation is documented as:
+
+```text
+VoskOfflineWorker
+Vosk
+```
+
+and this is the current architecture. 
+
+### Correct action
+
+Use the **current source implementation** and final README, not the obsolete README.
+
+---
+
+# 47. Clean-Machine Failure
+
+## Symptom
+
+Project works on the development machine but not another computer.
+
+## Likely causes
+
+* hidden dependency
+* cached model
+* developer-specific path
+* API credentials already configured
+* native Windows package
+* model not documented
+* missing static assets
+
+The current project documentation explicitly identifies clean-machine testing as a remaining gap. 
+
+---
+
+# 48. General Debugging Table
+
+| Symptom              | First Area to Inspect     | Common Cause             |
+| -------------------- | ------------------------- | ------------------------ |
+| App won't start      | `main.py`, imports        | Dependency/configuration |
+| UI freezes           | `main_window.py`, workers | Blocking GUI work        |
+| No mic audio         | `audio.py`                | Device/config            |
+| No system audio      | `audio.py`                | WASAPI/device            |
+| Online STT fails     | `stt_workers.py`          | Credentials/network      |
+| Offline STT fails    | `stt_workers.py`          | Vosk model               |
+| Wrong language       | `stt_workers.py`          | Detection/model/input    |
+| Translation fails    | `translation.py`          | API/model/config         |
+| Simplification fails | `simplification.py`       | API/model/config         |
+| ISL missing          | `isl_display.py`          | Asset/path               |
+| Camera fails         | `sign_language.py`        | Device/OpenCV            |
+| Sign model fails     | `sign_language.py`        | Missing model            |
+| Duplicate output     | `main_window.py`          | Worker lifecycle         |
+| Out-of-order output  | workers/queues            | Stale async result       |
+| `.exe` fails         | build/resource paths      | Packaging                |
+| CI fails             | `.github/workflows`       | Environment mismatch     |
+
+---
+
+# 49. Debugging Rules for Future AI
+
+A future chatbot must follow these rules:
+
+### Rule 1
+
+Do not rewrite the application immediately after seeing an error.
+
+### Rule 2
+
+Identify the failing layer first.
+
+### Rule 3
+
+Read the existing implementation before proposing changes.
+
+### Rule 4
+
+Check model/configuration/dependency issues before changing business logic.
+
+### Rule 5
+
+Do not fix packaging problems by changing core feature logic unnecessarily.
+
+### Rule 6
+
+Do not replace a missing model with an arbitrary model without checking compatibility.
+
+### Rule 7
+
+After a fix, test the original workflow and related workflows.
+
+---
+
+# 50. Troubleshooting Workflow Template
+
+For every bug:
+
+```text
+PROBLEM:
+<observed symptom>
+
+ENVIRONMENT:
+<source / .exe / Windows version>
+
+EXPECTED:
+<expected behavior>
+
+ACTUAL:
+<actual behavior>
+
+RELEVANT FILE:
+<path>
+
+RELEVANT COMPONENT:
+<class/function/worker>
+
+FIRST FAILURE:
+<first error or incorrect state>
+
+ROOT CAUSE:
+<confirmed cause>
+
+FIX:
+<smallest appropriate change>
+
+DIRECT TEST:
+<test result>
+
+REGRESSION TEST:
+<test result>
+
+STATUS:
+<fixed / blocked / unresolved>
+```
+
+---
+
+# 51. Final Failure-Mode Categories
+
+The major failure categories in this project are:
+
+```text
+1. UI / Event Loop
+2. Hardware / Device
+3. Audio Processing
+4. WebSocket / Network
+5. API Credentials
+6. Local Model
+7. External AI Service
+8. Computer Vision
+9. Worker Lifecycle
+10. Resource / Asset Path
+11. Packaging
+12. Environment / Dependency
+```
+
+This covers the major layers of the current application.
+
+---
+
+# 52. What Still Needs Verification
+
+The most important unresolved troubleshooting areas are:
+
+### 🔴 Sign model
+
+The model artifact is missing.
+
+### 🟡 Offline models
+
+Vosk/SpeechBrain/IndicTrans2 require final runtime verification.
+
+### 🟡 Final `.exe`
+
+Needs independent testing.
+
+### 🟡 Failure paths
+
+Network, worker, camera and missing-resource cases need real tests.
+
+### 🟡 Clean machine
+
+A fresh Windows setup needs verification.
+
+These align with the current implementation/readiness audit. 
+
+---
+
+# 53. Final Troubleshooting Principle
+
+The project should be debugged from the outside inward:
+
+```text
+User-visible problem
+        ↓
+Workflow
+        ↓
+Component
+        ↓
+Worker
+        ↓
+Dependency
+        ↓
+Model/API/Hardware
+```
+
+rather than randomly editing whichever file appears related.
+
+---
+
+# 54. Part 16 — Final Summary
+
+### Main purpose
+
+**Diagnose and resolve failures without breaking the existing architecture.**
+
+### Most important failure areas
+
+**Audio devices, STT, models, APIs, workers, camera, assets, packaging**
+
+### Most important known unresolved issue
+
+**Missing trained sign-recognition model**
+
+### Important known version issue
+
+**Old README describes Whisper; current implementation uses Vosk.**  
+
+### Final debugging rule
+
+> **Identify the failing layer, verify the actual cause, make the smallest correct change, and regression-test the affected end-to-end flow.**
+
+---
+
+# MASTER DOCUMENTATION STATUS
+
+At this point, the extended documentation set is:
+
+1. **Project Context & Final Product Definition**
+2. **Technology Stack & Dependencies**
+3. **Project Structure & Code Organization**
+4. **Architecture & Data Flow**
+5. **Core Application & Features**
+6. **Accessibility Features & End-to-End Workflows**
+7. **Implementation Status & Remaining Work**
+8. **Final Readiness, Quality, Testing & Release**
+9. **Implementation Continuation Guide**
+10. **API & External Integration Reference**
+11. **Configuration, Models & Runtime Resources**
+12. **Testing & Verification Playbook**
+13. **Deployment, Windows Packaging & `.exe` Release Guide**
+14. **Code-Level Reference**
+15. **Technical Decisions, Trade-offs & Engineering Rationale**
+16. **Troubleshooting, Known Failure Modes & Diagnostic Guide**
+
+Along with the **final README** and the **actual project ZIP/source code**, this is now a substantially complete developer handoff package.

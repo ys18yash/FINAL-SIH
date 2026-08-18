@@ -1,0 +1,1100 @@
+# PART 10 — API & EXTERNAL INTEGRATION REFERENCE
+
+## Accessibility Platform
+
+### Real-Time Assistive Communication System
+
+**Final Master Project Documentation — Part 10**
+
+> **Purpose:** This document is the canonical reference for all external services and network-facing integrations in the desktop application. It records what the current code actually calls, how each integration is used, what data crosses the application boundary, how failures are handled, and what still needs verification. Exact endpoint details below are taken from the supplied codebase where available; no undocumented endpoints are invented.
+
+---
+
+# 1. External Integration Overview
+
+The desktop application uses a **hybrid integration model**:
+
+```text
+                 Desktop Application
+                         │
+          ┌──────────────┼───────────────┐
+          │              │               │
+          ▼              ▼               ▼
+      Reverie         Groq/Gemini     Local Models
+          │              │               │
+       STT /          AI-based        Vosk /
+     Translation     Simplification   IndicTrans2 /
+                                      SpeechBrain /
+                                      Sign ML
+```
+
+The primary external-service integrations currently represented in the code are:
+
+| Service                   | Purpose                               | Communication                           |
+| ------------------------- | ------------------------------------- | --------------------------------------- |
+| Reverie STT               | Online speech recognition             | WebSocket                               |
+| Reverie Translation       | Online translation                    | HTTP POST                               |
+| Gemini                    | LLM-based simplification              | Python SDK                              |
+| Groq                      | LLM-based simplification              | Python SDK                              |
+| Vosk model downloads      | Offline STT model acquisition         | HTTP download                           |
+| IndicTrans2 model loading | Offline translation model acquisition | Hugging Face/Transformers model loading |
+
+The project documentation also identifies Reverie, Groq, Gemini and local-model paths as part of the current architecture.  
+
+---
+
+# 2. External vs Local Processing Boundary
+
+The application deliberately separates external and local processing.
+
+## External
+
+```text
+Desktop App
+   ↓
+Internet
+   ↓
+Reverie / Groq / Gemini
+   ↓
+Result
+   ↓
+Desktop App
+```
+
+## Local
+
+```text
+Desktop App
+   ↓
+Local Model
+   ↓
+Result
+```
+
+Examples:
+
+### External
+
+* Reverie online STT
+* Reverie translation
+* Groq simplification
+* Gemini simplification
+
+### Local
+
+* Vosk STT
+* SpeechBrain language detection
+* IndicTrans2 translation
+* OpenCV/MediaPipe sign recognition
+* ISL asset lookup
+
+This distinction is important for both architecture and interview explanations.
+
+---
+
+# 3. Reverie — Online Speech Recognition
+
+## Purpose
+
+Reverie is the application's **online streaming speech-to-text service**.
+
+The active implementation is in:
+
+```text id="z3cs1d"
+caption_app/stt_workers.py
+```
+
+The project documentation identifies `STTWorker` as the online Reverie worker. 
+
+---
+
+# 4. Reverie STT Communication Method
+
+The code constructs this WebSocket base endpoint:
+
+```text
+wss://revapi.reverieinc.com/stream
+```
+
+The worker appends query parameters to the endpoint.
+
+The actual URL construction in the source uses parameters including:
+
+```text
+apikey
+appid
+appname
+src_lang
+domain
+timeout
+silence
+format
+punctuate
+continuous
+logging
+```
+
+This is actual code-level behavior, not a generic API assumption.
+
+---
+
+# 5. Reverie STT Request Configuration
+
+The current worker constructs configuration equivalent to:
+
+```text
+appname = stt_stream
+src_lang = <selected language>
+domain = <configured domain>
+timeout = 180
+silence = 1
+format = 16k_int16
+punctuate = true
+continuous = 1
+logging = false
+```
+
+Credentials are supplied through the configured:
+
+```text
+api_key
+app_id
+```
+
+### Important
+
+The API key is passed as part of the WebSocket connection configuration.
+
+Therefore:
+
+> **The application must never commit real credentials into the public repository.**
+
+---
+
+# 6. Reverie STT Data Flow
+
+```text id="yc3s0n"
+Microphone / System Audio
+          ↓
+      AudioCapture
+          ↓
+      Audio Queue
+          ↓
+       STTWorker
+          ↓
+   WebSocket Connection
+          ↓
+      Reverie STT
+          ↓
+  Partial / Final Results
+          ↓
+      Qt Signal
+          ↓
+      CaptionOverlay
+```
+
+The worker maintains separate asynchronous send and receive tasks. 
+
+---
+
+# 7. Reverie STT Authentication
+
+The current implementation uses:
+
+```text
+api_key
+app_id
+```
+
+from application configuration.
+
+The configuration system falls back to empty values if the configuration file is unavailable.
+
+Therefore:
+
+### Missing credentials
+
+The online STT path cannot establish its intended external connection.
+
+### Correct behavior
+
+The application should expose a connection/configuration failure rather than silently claiming online STT is active.
+
+---
+
+# 8. Reverie STT Connection Lifecycle
+
+The current connection lifecycle is:
+
+```text id="bmabqd"
+STTWorker Created
+      ↓
+running = True
+      ↓
+Create asyncio event loop
+      ↓
+Build WebSocket URL
+      ↓
+Connect
+      ↓
+Connected
+      ↓
+Start send task
+      +
+Start receive task
+      ↓
+Streaming
+      ↓
+Stop / Failure
+      ↓
+Cleanup
+```
+
+Connection timeout is explicitly handled.
+
+The source uses a connection timeout of approximately **10 seconds** to detect unavailable network connectivity more quickly.
+
+---
+
+# 9. Reverie STT Error Handling
+
+The source handles conditions including:
+
+* connection timeout
+* invalid HTTP status/authentication failure
+* operating-system/network errors
+* connection closure
+* general exceptions
+
+Representative behavior:
+
+```text id="ht33lq"
+Connection Error
+      ↓
+error_signal
+      ↓
+CaptionOverlay
+      ↓
+Failure Handling / Fallback
+```
+
+This is important because the external API is not treated as permanently available.
+
+---
+
+# 10. Reverie STT Queueing
+
+Audio is placed in a bounded queue:
+
+```text id="qmqvle"
+Audio Queue
+maxsize = 100
+```
+
+Audio is added non-blockingly.
+
+If the queue is full, the current implementation removes an older item where possible and attempts to insert the newest audio.
+
+Conceptually:
+
+```text id="01aeyn"
+Old Audio
+   ↓
+Queue Full
+   ↓
+Discard old item
+   ↓
+Insert newer audio
+```
+
+This prioritizes current real-time audio over indefinitely accumulating stale audio.
+
+---
+
+# 11. Reverie Translation
+
+## Purpose
+
+The same external service is used for **online translation**.
+
+Implementation:
+
+```text id="r8hkm2"
+caption_app/translation.py
+```
+
+The source defines:
+
+```text
+https://revapi.reverieinc.com/
+```
+
+as the translation API base URL.
+
+---
+
+# 12. Reverie Translation Communication
+
+The implementation uses:
+
+```text
+HTTP POST
+```
+
+rather than WebSockets.
+
+Therefore:
+
+### STT
+
+```text
+WebSocket
+```
+
+### Translation
+
+```text
+HTTP POST
+```
+
+These are separate communication mechanisms even though both use Reverie.
+
+---
+
+# 13. Reverie Translation Headers
+
+The current code sends headers including:
+
+```text
+Content-Type: application/json
+REV-API-KEY
+REV-APP-ID
+REV-APPNAME
+REV-APPVERSION
+src_lang
+tgt_lang
+domain
+```
+
+The application also obtains the configured domain from its configuration.
+
+This is exact source-derived behavior.
+
+---
+
+# 14. Reverie Translation Request Payload
+
+The source constructs a JSON payload conceptually structured as:
+
+```json
+{
+  "data": ["text to translate"],
+  "enableNmt": true,
+  "enableLookup": true
+}
+```
+
+The function accepts either:
+
+* a single string
+* a list of strings
+
+and internally normalizes them to a list before making the request.
+
+---
+
+# 15. Reverie Translation Response
+
+The source expects a response containing:
+
+```text
+responseList
+```
+
+with items containing fields such as:
+
+```text
+inString
+outString
+```
+
+The implementation extracts `outString` as the translated output.
+
+If translation output is unavailable, the implementation falls back to the original text.
+
+This is important:
+
+> **The application attempts to preserve user-visible text rather than replacing it with an empty result when an external translation call fails.**
+
+---
+
+# 16. Reverie Translation Error Handling
+
+The current function handles:
+
+* missing API credentials
+* empty input
+* HTTP errors
+* request timeout
+* JSON/response issues
+* general exceptions
+
+For failure conditions, the function generally returns the original input rather than crashing the main application.
+
+---
+
+# 17. Reverie Translation Flow
+
+```text id="o6j5r0"
+Original Caption
+      ↓
+TranslationWorker
+      ↓
+translate_reverie(...)
+      ↓
+HTTP POST
+      ↓
+Reverie
+      ↓
+responseList
+      ↓
+outString
+      ↓
+TranslationWorker
+      ↓
+Qt Signal
+      ↓
+CaptionOverlay
+```
+
+The project documentation identifies online translation as a completed integration while still requiring runtime/API verification. 
+
+---
+
+# 18. Gemini Integration
+
+## Purpose
+
+Gemini is used as an **online text-simplification/AI-processing path**.
+
+Implementation:
+
+```text id="s5zq7n"
+caption_app/simplification.py
+```
+
+The current source initializes:
+
+```text
+gemini-2.5-flash
+```
+
+through the Google Generative AI Python library.
+
+---
+
+# 19. Gemini Authentication
+
+The code checks for the API key in this order:
+
+```text
+GOOGLE_API_KEY
+       OR
+GEMINI_API_KEY
+       OR
+config.gemini_api_key
+       OR
+config.google_api_key
+```
+
+If no key is found:
+
+```text id="5k3tmo"
+Gemini unavailable
+      ↓
+Original text returned
+```
+
+This is an important current implementation behavior.
+
+---
+
+# 20. Gemini Simplification Request
+
+The source sends a prompt instructing the model to:
+
+* simplify the caption
+* replace complex/formal words with simpler alternatives
+* preserve meaning
+* preserve proper nouns
+* return only simplified text
+
+The model call uses:
+
+```text
+temperature = 0.1
+max_output_tokens = 256
+timeout ≈ 10 seconds
+```
+
+---
+
+# 21. Gemini Output Handling
+
+The application validates the response before using it.
+
+If a usable text response exists, it becomes the simplified output.
+
+If the request fails or the model is unavailable:
+
+> **The original caption is returned.**
+
+This provides an application-level graceful degradation path.
+
+---
+
+# 22. Groq Integration
+
+## Purpose
+
+Groq provides another **online simplification path**.
+
+The current source initializes a Groq client through the Python SDK.
+
+The documented implementation uses:
+
+```text
+llama-3.3-70b-versatile
+```
+
+for the simplification path.
+
+---
+
+# 23. Groq Authentication
+
+The code checks:
+
+```text
+GROQ_API_KEY
+```
+
+from the environment and falls back to:
+
+```text
+config.groq_api_key
+```
+
+when available.
+
+If no key exists:
+
+```text
+Groq unavailable
+      ↓
+Original text returned
+```
+
+---
+
+# 24. Groq Request Behavior
+
+The source uses a chat-completion style request containing:
+
+* selected model
+* user prompt
+* low temperature
+* token limit
+* timeout
+
+The prompt asks the model to:
+
+* simplify the caption
+* preserve meaning
+* keep proper nouns unchanged
+* return only simplified text
+
+---
+
+# 25. Groq Output Handling
+
+The current implementation checks for a valid completion result.
+
+If the service fails or is unavailable:
+
+> **The original caption is preserved.**
+
+This means the external LLM is an enhancement to the caption workflow rather than the single point of failure for the entire application.
+
+---
+
+# 26. Gemini vs Groq
+
+| Property           | Gemini                                  | Groq                                    |
+| ------------------ | --------------------------------------- | --------------------------------------- |
+| Role               | Online simplification/AI                | Online simplification/AI                |
+| Integration        | Google Generative AI SDK                | Groq Python SDK                         |
+| Model used in code | `gemini-2.5-flash`                      | `llama-3.3-70b-versatile`               |
+| Credential source  | Environment/config                      | Environment/config                      |
+| Timeout            | ~10 seconds                             | ~10 seconds                             |
+| Failure behavior   | Return original                         | Return original                         |
+| Local fallback     | Yes, through other simplification paths | Yes, through other simplification paths |
+
+The project documentation confirms both providers are part of the online simplification implementation. 
+
+---
+
+# 27. Local AI Boundary
+
+The following do **not** require an external API for their core processing:
+
+### Vosk
+
+```text
+Audio → Local Model → Text
+```
+
+### SpeechBrain
+
+```text
+Audio → Local LID Model → Language
+```
+
+### IndicTrans2
+
+```text
+Text → Local Translation Model → Text
+```
+
+### MediaPipe/ML
+
+```text
+Camera → Local Processing → Sign
+```
+
+### ISL
+
+```text
+Text → Local Asset Lookup → Visual
+```
+
+This hybrid architecture is one of the project's useful engineering characteristics.
+
+---
+
+# 28. Vosk Model Download Integration
+
+The source includes model-management code.
+
+The current model metadata contains downloadable URLs for Vosk models, including supported language-specific model archives.
+
+Example model URLs are stored in:
+
+```text id="cp0lq7"
+caption_app/constants.py
+```
+
+and the application can download model archives programmatically.
+
+---
+
+# 29. Vosk Model Download Flow
+
+```text id="7lrw0e"
+User Needs Model
+      ↓
+Model Manager
+      ↓
+Download Archive
+      ↓
+Save Locally
+      ↓
+Extract
+      ↓
+Register / Cache
+      ↓
+VoskOfflineWorker
+```
+
+The project therefore does not require every Vosk model to be bundled into source control.
+
+---
+
+# 30. IndicTrans2 Model Integration
+
+IndicTrans2 models are loaded through the Transformers ecosystem.
+
+The source uses:
+
+```text
+AutoTokenizer.from_pretrained(...)
+AutoModelForSeq2SeqLM.from_pretrained(...)
+```
+
+with the current model identifiers:
+
+```text
+ai4bharat/indictrans2-en-indic-dist-200M
+ai4bharat/indictrans2-indic-en-dist-200M
+```
+
+The models are loaded lazily rather than at initial application startup.
+
+---
+
+# 31. IndicTrans2 Runtime Flow
+
+```text id="8t4zbi"
+Translation Requested
+       ↓
+Check Dependencies
+       ↓
+Load Models if Needed
+       ↓
+Load IndicProcessor
+       ↓
+Preprocess
+       ↓
+Tokenize
+       ↓
+Model Inference
+       ↓
+Decode
+       ↓
+Postprocess
+       ↓
+Translated Text
+```
+
+For Indic→Indic:
+
+```text
+Indic A
+  ↓
+Indic → English
+  ↓
+English
+  ↓
+English → Indic B
+  ↓
+Indic B
+```
+
+---
+
+# 32. External Integration Failure Philosophy
+
+A major design principle in the current code is:
+
+> **External services should enhance the application, not completely determine whether the desktop UI survives.**
+
+Examples:
+
+```text id="o6l5h4"
+Reverie STT failure
+      ↓
+Offline Vosk fallback
+```
+
+```text id="j7g8k2"
+Gemini/Groq failure
+      ↓
+Keep original caption
+```
+
+```text id="0xwqag"
+Reverie Translation failure
+      ↓
+Preserve original text
+```
+
+This is a meaningful reliability property.
+
+---
+
+# 33. Configuration Boundary
+
+The application uses configuration for:
+
+* API keys
+* app IDs
+* default language
+* default domain
+* model/runtime settings
+
+The configuration system is located in:
+
+```text
+caption_app/config.py
+```
+
+The current documentation identifies API keys, app IDs, model settings, language defaults and domain configuration as configuration concerns. 
+
+---
+
+# 34. External Credentials
+
+The project currently supports credentials through configuration/environment mechanisms depending on the service.
+
+### Reverie
+
+```text
+api_key
+app_id
+```
+
+### Gemini
+
+```text
+GOOGLE_API_KEY
+GEMINI_API_KEY
+```
+
+or config equivalents.
+
+### Groq
+
+```text
+GROQ_API_KEY
+```
+
+or config equivalent.
+
+### Security requirement
+
+No actual production credentials belong in:
+
+* Git
+* README
+* public documentation
+* source code
+* screenshots
+
+---
+
+# 35. API/Integration Status
+
+| Integration         | Current Code            | Status         | Remaining                        |
+| ------------------- | ----------------------- | -------------- | -------------------------------- |
+| Reverie STT         | WebSocket `STTWorker`   | ✅ Implemented  | API/runtime verification         |
+| Reverie Translation | HTTP POST               | ✅ Implemented  | API/runtime verification         |
+| Gemini              | Python SDK              | ✅ Implemented  | Credential/runtime verification  |
+| Groq                | Python SDK              | ✅ Implemented  | Credential/runtime verification  |
+| Vosk models         | Download manager        | ✅ Implemented  | Verify downloads/models          |
+| IndicTrans2 models  | Transformers loading    | ✅ Implemented  | Verify model/toolkit environment |
+| SpeechBrain         | Local model loading     | 🟡 Implemented | Runtime verification             |
+| Sign model          | Classifier loading path | 🟡 Partial     | Locate/resolve model             |
+
+The broader implementation audit confirms the current status of these integrations. 
+
+---
+
+# 36. API Integration Definition of Done
+
+An external integration is considered complete only when:
+
+```text id="1yv8p9"
+Credentials Configured
+        ↓
+Connection Established
+        ↓
+Valid Request
+        ↓
+Valid Response
+        ↓
+Response Parsed
+        ↓
+Result Reaches Application
+        ↓
+Timeout/Error Tested
+        ↓
+Graceful Failure Tested
+        ↓
+README/Config Updated
+```
+
+For local model integrations:
+
+```text id="6fj4ar"
+Dependencies
+    ↓
+Model Available
+    ↓
+Model Loads
+    ↓
+Inference
+    ↓
+Result
+    ↓
+Error Handling
+    ↓
+Documentation
+```
+
+---
+
+# 37. Future AI/Developer Rules for External Integrations
+
+### Do not invent endpoints.
+
+Use the URLs and request structures present in the code.
+
+### Do not replace providers unnecessarily.
+
+The project already has functioning integration paths.
+
+### Do not hardcode credentials.
+
+Use the existing configuration/environment approach.
+
+### Do not block the UI.
+
+External/network calls belong in the existing worker/asynchronous architecture where appropriate.
+
+### Do not treat API availability as guaranteed.
+
+Every online service should retain its existing failure behavior.
+
+### Do not call a feature complete until its service/model dependency is verified.
+
+---
+
+# 38. What Still Needs Verification
+
+### Reverie STT
+
+* valid credentials
+* connection
+* authentication
+* streaming
+* timeout
+* actual transcription response
+
+### Reverie Translation
+
+* credentials
+* HTTP response
+* supported language pairs
+* timeout/error behavior
+
+### Gemini
+
+* API key
+* model access
+* response behavior
+* timeout
+
+### Groq
+
+* API key
+* model availability
+* response behavior
+* timeout
+
+### Vosk
+
+* model download
+* model loading
+* language resolution
+
+### IndicTrans2
+
+* model availability
+* toolkit installation
+* local inference
+
+### Sign Recognition
+
+* trained model availability
+* model loading
+* end-to-end prediction
+
+The current implementation audit identifies this model/runtime verification layer as one of the main remaining areas. 
+
+---
+
+# 39. External Integration Test Matrix
+
+| Integration         | Success Test              | Failure Test                   |
+| ------------------- | ------------------------- | ------------------------------ |
+| Reverie STT         | Live speech → transcript  | No network / timeout           |
+| Reverie Translation | Caption → translation     | HTTP/API failure               |
+| Gemini              | Caption → simplified text | Missing/invalid key            |
+| Groq                | Caption → simplified text | Missing/invalid key            |
+| Vosk                | Audio → local transcript  | Missing model                  |
+| SpeechBrain         | Audio → language          | Missing model / low confidence |
+| IndicTrans2         | Text → translation        | Missing toolkit/model          |
+| Sign ML             | Webcam → sign text        | Missing model/camera failure   |
+
+---
+
+# 40. Final External Integration Architecture
+
+```text id="q7r0wc"
+                         DESKTOP APP
+                              │
+          ┌───────────────────┼───────────────────┐
+          │                   │                   │
+          ▼                   ▼                   ▼
+       Reverie            Groq / Gemini       Local AI
+          │                   │                   │
+     ┌────┴────┐              │            ┌──────┼──────┐
+     │         │              │            │      │      │
+    STT    Translation     Simplify       Vosk Speech  IndicTrans
+                                           Brain   ML
+                                                │
+                                                ▼
+                                             ISL Assets
+```
+
+The design intentionally allows the desktop application to combine cloud services with local processing.
+
+---
+
+# 41. Interview-Relevant Integration Explanation
+
+A concise explanation for interviews:
+
+> **"The desktop app integrates several external and local processing systems. For online speech recognition, I used Reverie's WebSocket streaming interface so audio can be sent continuously and transcription results can be received asynchronously. Reverie's HTTP API is used separately for translation. For text simplification, the project also has Groq and Gemini integrations. At the same time, offline paths use Vosk, IndicTrans2 and local ML/computer-vision components, so the application isn't completely dependent on network services. The integration layer also includes timeout/error handling and, for online STT, fallback to local processing."**
+
+This is grounded in the actual current architecture. 
+
+---
+
+# 42. Part 10 — Final Summary
+
+### External APIs
+
+**Reverie STT, Reverie Translation, Groq, Gemini**
+
+### Communication
+
+**WebSockets + HTTP POST + provider SDKs**
+
+### Local AI
+
+**Vosk, SpeechBrain, IndicTrans2, MediaPipe/ML**
+
+### Configuration
+
+**API keys, app IDs, language/domain settings, model resources**
+
+### Reliability
+
+**Timeouts, error handling, graceful degradation, online/offline fallback**
+
+### Current implementation
+
+**External integrations are substantially implemented in source.**
+
+### Remaining work
+
+**Credential/runtime verification, model verification, failure testing, reproducible setup.**
+
+### Most important unresolved integration
+
+**Sign-recognition model artifact.**
+
+### Core principle
+
+> **External integrations are replaceable processing boundaries; the desktop application's core UI and worker architecture should remain resilient when any individual online service is unavailable.**

@@ -1,0 +1,1046 @@
+# PART 11 — CONFIGURATION, MODELS & RUNTIME RESOURCES
+
+## Accessibility Platform
+
+### Real-Time Assistive Communication System
+
+**Final Master Project Documentation — Part 11**
+
+> **Purpose:** This document is the canonical runtime-resource guide. It explains configuration, credentials, local models, model locations, assets, runtime requirements, packaging implications, current status, and exactly what must be verified before the project can be considered fully reproducible.
+
+---
+
+# 1. Runtime Resource Overview
+
+The desktop application depends on four kinds of runtime resources:
+
+```text
+1. Application Configuration
+2. External API Credentials
+3. Local AI/ML Models
+4. Static Assets / Runtime Resources
+```
+
+The important principle is:
+
+> **Source code alone is not sufficient to reproduce every feature of the application.**
+
+Some features require models, credentials, Windows capabilities, or local assets.
+
+---
+
+# 2. Runtime Resource Architecture
+
+```text
+                    DESKTOP APPLICATION
+                           │
+          ┌────────────────┼────────────────┐
+          │                │                │
+          ▼                ▼                ▼
+   Configuration      External APIs      Local Models
+          │                │                │
+          │          ┌─────┼─────┐      ┌───┼────┐
+          │          │     │     │      │   │    │
+          │       Reverie Groq Gemini Vosk SpeechBrain
+          │                                      │
+          │                                 IndicTrans2
+          │                                      │
+          │                                Sign ML Model
+          │
+          ▼
+     Runtime Settings
+          │
+          ▼
+       Application
+```
+
+The project already documents API keys, app IDs, language defaults, domain configuration and model-related settings as configuration concerns. 
+
+---
+
+# 3. Configuration Files
+
+The main configuration-related files are:
+
+```text
+config.example.json
+config.json
+caption_app/config.py
+caption_app/constants.py
+```
+
+### `config.example.json`
+
+Purpose:
+
+> Template showing the expected configuration structure without exposing real secrets.
+
+### `config.json`
+
+Purpose:
+
+> Local runtime configuration containing user-specific/API-specific values.
+
+This file should remain excluded from public source control when it contains credentials.
+
+### `caption_app/config.py`
+
+Purpose:
+
+> Loads and exposes application/runtime configuration.
+
+### `caption_app/constants.py`
+
+Purpose:
+
+> Stores application-wide constants, language information and model metadata.
+
+---
+
+# 4. Configuration Categories
+
+Configuration should be understood as four groups.
+
+## A. Service Credentials
+
+Examples:
+
+```text
+Reverie API key
+Reverie App ID
+Groq API key
+Gemini/Google API key
+```
+
+## B. Default Application Settings
+
+Examples:
+
+```text
+Default language
+Default domain
+Translation defaults
+Caption behavior
+```
+
+## C. Model Settings
+
+Examples:
+
+```text
+Vosk model
+SpeechBrain model
+IndicTrans2 model
+Sign-recognition model
+```
+
+## D. Runtime Environment
+
+Examples:
+
+```text
+Windows audio device
+Microphone
+Webcam
+Model cache locations
+```
+
+---
+
+# 5. Reverie Configuration
+
+The online Reverie integrations require credentials.
+
+The application uses values equivalent to:
+
+```text
+api_key
+app_id
+```
+
+and additional configuration such as:
+
+```text
+default_language
+default_domain
+```
+
+The online STT path explicitly requires network connectivity and valid API configuration. 
+
+---
+
+# 6. Reverie STT Runtime Requirements
+
+For online speech recognition, the environment requires:
+
+```text
+Internet
++
+Valid Reverie credentials
++
+Working audio input
+```
+
+Flow:
+
+```text
+Audio
+ ↓
+AudioCapture
+ ↓
+STTWorker
+ ↓
+Reverie WebSocket
+ ↓
+Transcript
+```
+
+### Failure conditions
+
+Possible failures include:
+
+* missing API key
+* invalid credentials
+* unavailable network
+* timeout
+* rejected connection
+* service error
+
+The application contains error/watchdog handling for the online path.
+
+---
+
+# 7. Groq Configuration
+
+The Groq simplification path requires a Groq API key.
+
+The implementation can obtain it through environment/configuration.
+
+Conceptually:
+
+```text
+GROQ_API_KEY
+      ↓
+Groq Client
+      ↓
+LLM Simplification
+```
+
+When the service is unavailable, the application can preserve the original caption rather than making the entire application unusable.
+
+---
+
+# 8. Gemini Configuration
+
+The Gemini simplification path supports API-key configuration through environment/configuration.
+
+The implementation checks values such as:
+
+```text
+GOOGLE_API_KEY
+GEMINI_API_KEY
+```
+
+along with the application configuration.
+
+Flow:
+
+```text
+Caption
+ ↓
+Gemini Client
+ ↓
+LLM Processing
+ ↓
+Simplified Text
+```
+
+---
+
+# 9. Credential Security Rules
+
+Never commit:
+
+```text
+config.json
+.env
+API keys
+access tokens
+service credentials
+```
+
+to a public repository.
+
+The public project should contain only:
+
+```text
+config.example.json
+```
+
+with placeholder values.
+
+### Correct repository model
+
+```text
+config.example.json   ✅ Public
+config.json           ❌ Local-only
+```
+
+---
+
+# 10. Vosk Model
+
+## Purpose
+
+Vosk is the local/offline speech-recognition engine.
+
+The application includes model-management functionality.
+
+The model is not necessarily stored directly inside source control.
+
+The runtime dependency is:
+
+```text
+Vosk library
++
+Compatible Vosk model
+```
+
+---
+
+# 11. Vosk Model Lifecycle
+
+```text
+Application
+    ↓
+Required Language
+    ↓
+Resolve Model
+    ↓
+Check Local Cache
+    │
+    ├── Exists → Load
+    │
+    └── Missing → Obtain Model
+                      ↓
+                    Extract
+                      ↓
+                    Cache
+                      ↓
+                    Load
+```
+
+The project includes model resolution/loading/caching behavior in the active STT implementation. 
+
+---
+
+# 12. Vosk Model Status
+
+### Source implementation
+
+✅ Present
+
+### Model management
+
+✅ Present
+
+### Model resource in uploaded archive
+
+🟡 Not fully bundled/verified
+
+### Runtime reproducibility
+
+🟡 Requires verification
+
+### Final requirement
+
+The final project must document:
+
+* supported model(s)
+* source/download method
+* expected location
+* language mapping
+* loading behavior
+
+---
+
+# 13. SpeechBrain Model
+
+The automatic language-detection pipeline requires the appropriate SpeechBrain/ECAPA-TDNN model.
+
+Flow:
+
+```text
+Audio
+ ↓
+LanguageDetector
+ ↓
+SpeechBrain / ECAPA-TDNN
+ ↓
+Language + Confidence
+```
+
+The implementation contains safeguards around:
+
+* minimum audio duration
+* confidence
+* cooldown
+* supported languages. 
+
+---
+
+# 14. SpeechBrain Model Status
+
+### Implementation
+
+✅ Present
+
+### Model/resource
+
+🟡 Requires runtime verification
+
+### Final requirement
+
+Document:
+
+```text
+Model source
+Model identifier/path
+Expected cache/location
+Loading behavior
+Supported language set
+```
+
+The goal is that a new developer does not need to reverse-engineer model requirements from the code.
+
+---
+
+# 15. IndicTrans2 Models
+
+The offline translation feature requires IndicTrans2 model resources.
+
+The current implementation uses separate model paths for:
+
+```text
+English → Indic
+Indic → English
+```
+
+and can combine them for Indic-to-Indic translation.
+
+Conceptually:
+
+```text
+Source Indic
+    ↓
+Indic → English Model
+    ↓
+English
+    ↓
+English → Indic Model
+    ↓
+Target Indic
+```
+
+---
+
+# 16. IndicTrans2 Runtime Dependencies
+
+Offline IndicTrans2 requires:
+
+```text
+PyTorch
++
+Transformers
++
+IndicTransToolkit
++
+Required Model Weights
+```
+
+The toolkit installation is separate from normal application package installation.
+
+---
+
+# 17. IndicTrans2 Model Status
+
+### Source implementation
+
+✅ Present
+
+### Model code/loading
+
+✅ Present
+
+### Toolkit/model runtime
+
+🟡 Requires verification
+
+### Final requirement
+
+Verify:
+
+```text
+☐ Toolkit installed
+☐ Correct models available
+☐ Tokenizer works
+☐ Model loads
+☐ Translation works
+☐ Indic → Indic works where intended
+```
+
+---
+
+# 18. Sign-Recognition Model
+
+This is the most important unresolved runtime resource.
+
+The application contains:
+
+```text
+Webcam
+ ↓
+OpenCV
+ ↓
+MediaPipe
+ ↓
+Landmarks
+ ↓
+Features
+ ↓
+ML Classifier
+```
+
+but the trained inference model is not present in the supplied archive. 
+
+---
+
+# 19. Sign Model Investigation
+
+Before changing the sign-recognition code, determine:
+
+### Question 1
+
+Does the trained model exist elsewhere?
+
+### Question 2
+
+Was it included in the SIH final build?
+
+### Question 3
+
+Was it bundled inside the `.exe`?
+
+### Question 4
+
+Was it stored in another project directory?
+
+### Question 5
+
+Was the source integration created without a final trained model?
+
+Do **not** retrain/rewrite the classifier before answering these questions.
+
+---
+
+# 20. Sign Model Definition of Done
+
+```text
+☐ Model artifact located
+☐ Model format identified
+☐ Model-loading code matches format
+☐ Expected feature shape confirmed
+☐ Model loads
+☐ Webcam inference works
+☐ Prediction reaches UI
+☐ Stabilization works
+☐ Missing-model error is graceful
+☐ Packaging includes/accesses model
+```
+
+Until then:
+
+> **Sign recognition remains partially implemented/unverified.**
+
+---
+
+# 21. ISL Static Assets
+
+The speech/text → ISL system relies on local assets.
+
+Important directories include:
+
+```text
+sign-language-master/
+├── ISL_Gifs/
+└── letters/
+```
+
+These assets are used by the phrase/word/letter fallback pipeline.
+
+---
+
+# 22. ISL Asset Lifecycle
+
+```text
+Recognized Text
+      ↓
+Phrase Search
+      ↓
+Word Search
+      ↓
+Letter Search
+      ↓
+Visual Asset
+      ↓
+Desktop UI
+```
+
+No separate online service is required for this rendering path.
+
+---
+
+# 23. Windows Runtime Requirements
+
+Windows is an important runtime dependency because the application uses:
+
+* Windows system audio
+* WASAPI loopback
+* Windows audio devices
+* Windows executable packaging
+
+Therefore:
+
+> **The project should be treated as a Windows-first desktop application.**
+
+The application should not be described as platform-independent unless cross-platform behavior has actually been verified.
+
+---
+
+# 24. Hardware Requirements
+
+Depending on the enabled feature set:
+
+### Microphone
+
+Required for microphone captioning.
+
+### Audio Output
+
+Required for system-audio capture.
+
+### Webcam
+
+Required for sign-recognition functionality.
+
+Conceptually:
+
+```text
+Microphone → Audio Capture
+Windows Audio → WASAPI Loopback
+Webcam → OpenCV
+```
+
+---
+
+# 25. Runtime Resource Matrix
+
+| Resource            | Required For            | Current Status                   |
+| ------------------- | ----------------------- | -------------------------------- |
+| Reverie credentials | Online STT/translation  | 🟡 User/config dependent         |
+| Internet            | Online services         | 🟡 Environment dependent         |
+| Vosk model          | Offline STT             | 🟡 Verify                        |
+| SpeechBrain model   | Auto language detection | 🟡 Verify                        |
+| IndicTrans2 models  | Offline translation     | 🟡 Verify                        |
+| IndicTransToolkit   | Offline translation     | 🟡 Verify                        |
+| Sign ML model       | Webcam sign recognition | 🔴 Missing from supplied archive |
+| ISL GIF assets      | Phrase/word ISL         | ✅ Present in project structure   |
+| Letter assets       | Letter fallback         | ✅ Present in project structure   |
+| Microphone          | Mic mode                | ✅ Supported                      |
+| Windows audio       | System-audio mode       | ✅ Supported                      |
+| Webcam              | Sign recognition        | ✅ Supported                      |
+
+---
+
+# 26. Runtime Modes
+
+The application effectively operates in several configurations.
+
+## Basic Caption Mode
+
+```text
+Audio
+ ↓
+STT
+ ↓
+Caption
+```
+
+Required:
+
+* application
+* audio input
+* online service OR local STT model
+
+---
+
+## Translation Mode
+
+```text
+Audio
+ ↓
+STT
+ ↓
+Translation
+ ↓
+Caption
+```
+
+Requires:
+
+* translation service OR
+* IndicTrans2 local environment
+
+---
+
+## Simplification Mode
+
+```text
+Audio
+ ↓
+STT
+ ↓
+Simplification
+ ↓
+Caption
+```
+
+Can use local NLP or configured external LLMs.
+
+---
+
+## ISL Mode
+
+```text
+Audio
+ ↓
+STT
+ ↓
+ISL Assets
+ ↓
+Visual Output
+```
+
+Requires the local ISL assets.
+
+---
+
+## Sign Recognition Mode
+
+```text
+Webcam
+ ↓
+OpenCV
+ ↓
+MediaPipe
+ ↓
+Trained Model
+ ↓
+Text
+```
+
+Requires the sign-recognition model.
+
+---
+
+# 27. Configuration Priority
+
+For future implementation work, configuration should be resolved in this order:
+
+```text
+Explicit runtime/user setting
+          ↓
+Application config
+          ↓
+Environment variable
+          ↓
+Safe default
+```
+
+Never replace a valid user configuration with an undocumented hardcoded value.
+
+---
+
+# 28. Runtime Failure Policy
+
+A missing/invalid runtime resource should result in:
+
+```text
+Detect Problem
+      ↓
+Clear Error / Status
+      ↓
+Disable Affected Feature
+      ↓
+Keep Unaffected Features Running
+```
+
+Example:
+
+```text
+Gemini unavailable
+      ↓
+Simplification falls back
+      ↓
+Captioning continues
+```
+
+Similarly:
+
+```text
+Online STT unavailable
+      ↓
+Offline STT fallback
+      ↓
+Captioning continues
+```
+
+This is preferable to allowing one optional service to terminate the entire application.
+
+---
+
+# 29. Packaging Implications
+
+When creating the final `.exe`, distinguish between:
+
+### Python dependencies
+
+Handled by packaging environment.
+
+### Static resources
+
+Such as:
+
+```text
+ISL GIFs
+Letter Images
+Icons
+```
+
+### Model files
+
+Potentially large and often better handled through a documented setup process rather than embedding everything blindly.
+
+### Configuration/secrets
+
+Should **not** be baked into the public executable source/build configuration.
+
+---
+
+# 30. Final `.exe` Resource Strategy
+
+The final executable/release should follow one of these clearly documented approaches:
+
+### Option A — Fully bundled
+
+```text
+.exe
++
+models/resources
+```
+
+Everything required is packaged.
+
+### Option B — Executable + model/resource setup
+
+```text
+.exe
++
+documented model/resource directory
+```
+
+Models are installed/downloaded separately.
+
+### Option C — Hybrid
+
+Small resources bundled; large models installed separately.
+
+The final release documentation must explicitly state which approach is used.
+
+---
+
+# 31. Resource Verification Checklist
+
+Before release:
+
+```text
+☐ Config template works
+☐ API credentials load correctly
+☐ Environment variables work where supported
+☐ Vosk models load
+☐ SpeechBrain model loads
+☐ IndicTrans2 models load
+☐ IndicTransToolkit works
+☐ Sign model is available
+☐ ISL GIF assets load
+☐ Letter assets load
+☐ Windows audio devices work
+☐ Webcam works
+☐ Packaged application finds resources
+```
+
+---
+
+# 32. Clean-Machine Reproducibility Test
+
+The strongest verification is:
+
+```text
+Fresh Windows Environment
+        ↓
+Clone / Install
+        ↓
+Follow README
+        ↓
+Install Dependencies
+        ↓
+Install Models/Resources
+        ↓
+Configure APIs
+        ↓
+Run
+        ↓
+Test Core Features
+```
+
+The project is reproducible when a new developer can follow this process without relying on undocumented knowledge from the original development machine.
+
+---
+
+# 33. Final Runtime Setup Flow
+
+The intended final setup should be:
+
+```text
+1. Install Python / use final .exe
+        ↓
+2. Install dependencies if source mode
+        ↓
+3. Configure API credentials
+        ↓
+4. Obtain required local models
+        ↓
+5. Verify ISL assets
+        ↓
+6. Verify sign model
+        ↓
+7. Launch application
+        ↓
+8. Test basic captioning
+        ↓
+9. Test optional features
+```
+
+---
+
+# 34. Current vs Remaining Runtime Work
+
+## ✅ Already implemented
+
+* configuration loader
+* API integration
+* Vosk model management
+* local translation model loading
+* ISL asset lookup
+* Windows hardware integration
+* model-aware workers
+
+## 🟡 Remaining
+
+* complete model inventory
+* verify every model on a clean environment
+* resolve sign model
+* final executable/resource packaging
+* final clean-machine test
+* update README with exact runtime requirements
+
+---
+
+# 35. What Future AI Must Not Assume
+
+A future chatbot should **not** assume:
+
+* every model is already included
+* every API credential exists
+* every model download succeeds
+* the `.exe` contains all source features
+* the current developer machine matches a fresh installation
+* a dependency in `requirements.txt` means the feature is operational
+
+Instead:
+
+> **Inspect the code/configuration/resource path and verify.**
+
+---
+
+# 36. Runtime Resource Definition of Done
+
+The runtime layer is complete when:
+
+```text id="i9s31g"
+Configuration
+      ↓
+Credentials
+      ↓
+Dependencies
+      ↓
+Models
+      ↓
+Static Assets
+      ↓
+Hardware
+      ↓
+Application
+      ↓
+All Major Features
+      ↓
+Final .exe
+```
+
+all work together on the intended Windows environment.
+
+---
+
+# 37. Part 11 — Final Summary
+
+### Configuration
+
+**`config.example.json`, `config.json`, `caption_app/config.py`, environment variables**
+
+### External credentials
+
+**Reverie, Groq, Gemini**
+
+### Local models
+
+**Vosk, SpeechBrain, IndicTrans2, sign-recognition classifier**
+
+### Static resources
+
+**ISL GIFs, letter images, application assets**
+
+### Hardware
+
+**Microphone, Windows audio, webcam**
+
+### Current major runtime gap
+
+> **Trained sign-recognition model is not present in the supplied archive.**
+
+### Remaining runtime work
+
+> **Model inventory + model verification + dependency verification + packaging/resource verification + clean-machine testing**
+
+### Final goal
+
+> **A new developer should be able to reproduce the project and activate its documented features without relying on undocumented knowledge from the original development environment.**

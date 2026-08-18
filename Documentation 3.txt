@@ -1,0 +1,1113 @@
+# PART 3 — PROJECT STRUCTURE, MODULES & CODE ORGANIZATION
+
+## Accessibility Platform
+
+### Real-Time Assistive Communication System
+
+**Final Master Project Documentation — Part 3**
+
+> **Purpose:** This document is the canonical map of the repository. It explains which files are part of the active application, what each module does, how modules depend on each other, which directories are supporting/legacy material, and which parts matter for future implementation.
+
+---
+
+# 1. Repository Role
+
+The uploaded repository contains the **desktop accessibility application** together with:
+
+* supporting sign-language resources
+* configuration
+* model-management code
+* build/package infrastructure
+* tests
+* CI workflows
+* supporting/alternate project material
+
+The most important runtime path is:
+
+```text
+main.py
+   ↓
+caption_app/
+```
+
+The active application is therefore centered on the root `main.py` and the root `caption_app/` package. 
+
+---
+
+# 2. High-Level Repository Structure
+
+The repository is organized broadly as:
+
+```text
+accessibility-desktop-app-main/
+│
+├── main.py
+│
+├── caption_app/
+│
+├── Handwave-main/
+│
+├── sign-language-master/
+│
+├── tests/
+│
+├── .github/
+│
+├── configuration files
+├── dependency files
+├── build scripts
+└── documentation
+```
+
+The active runtime starts from:
+
+```text
+main.py
+   ↓
+caption_app/
+```
+
+while the other areas provide supporting functionality, resources, automation or alternate material. 
+
+---
+
+# 3. Root `main.py`
+
+## Responsibility
+
+`main.py` is the desktop application's **entry point**.
+
+It is responsible for the application startup sequence:
+
+```text
+main.py
+   ↓
+QApplication
+   ↓
+CaptionOverlay
+   ↓
+Qt event loop
+```
+
+The documented startup responsibilities include:
+
+* initializing the Python application
+* configuring exception handling
+* initializing PyQt5
+* configuring appearance
+* creating `CaptionOverlay`
+* starting the Qt event loop 
+
+## Importance
+
+**Critical**
+
+This is the first file to inspect when understanding how the application starts.
+
+---
+
+# 4. `caption_app/`
+
+## Responsibility
+
+`caption_app/` is the **core application package**.
+
+It contains the active implementations for the major desktop features:
+
+```text
+caption_app/
+│
+├── audio.py
+├── config.py
+├── constants.py
+├── dialogs.py
+├── isl_display.py
+├── main_window.py
+├── sign_language.py
+├── simplification.py
+├── stt_workers.py
+└── translation.py
+```
+
+These modules collectively implement the core desktop application. 
+
+---
+
+# 5. `caption_app/main_window.py`
+
+## Role
+
+This is the **central UI and orchestration module**.
+
+It contains:
+
+```text
+CaptionOverlay
+```
+
+and coordinates:
+
+* user controls
+* audio capture
+* speech recognition
+* translation
+* simplification
+* sign recognition
+* ISL
+* network handling
+* worker lifecycle 
+
+## Architectural importance
+
+This is the **most important file in the application** from an interview and system-understanding perspective.
+
+Conceptually:
+
+```text
+                    CaptionOverlay
+                         │
+          ┌──────────────┼──────────────┐
+          │              │              │
+          ▼              ▼              ▼
+        Audio           STT        Translation
+          │              │              │
+          └──────────────┼──────────────┘
+                         │
+                ┌────────┴────────┐
+                ▼                 ▼
+          Simplification      Sign / ISL
+```
+
+Because `CaptionOverlay` coordinates many subsystems, it is both the main integration point and one of the areas with the most coupling.
+
+---
+
+# 6. `caption_app/audio.py`
+
+## Role
+
+Responsible for audio acquisition.
+
+It supports:
+
+* microphone capture
+* Windows system-audio capture
+* combined audio capture
+* audio normalization/resampling 
+
+Main component:
+
+```text
+AudioCapture
+```
+
+### Flow
+
+```text
+Microphone / System Audio
+          ↓
+      AudioCapture
+          ↓
+    Normalized Audio
+          ↓
+           STT
+```
+
+### Importance
+
+**Critical**
+
+This is the entry point for the real-time audio pipeline.
+
+---
+
+# 7. `caption_app/stt_workers.py`
+
+## Role
+
+Contains the speech-processing workers.
+
+Important components:
+
+```text
+STTWorker
+VoskOfflineWorker
+LanguageDetector
+```
+
+Responsibilities include:
+
+* online Reverie STT
+* offline Vosk STT
+* audio queues
+* WebSocket communication
+* automatic language detection
+* partial/final transcription
+* worker status/errors 
+
+### Importance
+
+**Critical**
+
+This is one of the most important files for technical interviews.
+
+---
+
+# 8. `STTWorker`
+
+## Responsibility
+
+Handles the online Reverie speech-recognition path.
+
+Its conceptual flow is:
+
+```text
+AudioCapture
+      ↓
+CaptionOverlay
+      ↓
+STTWorker
+      ↓
+Audio Queue
+      ↓
+Async WebSocket
+      ↓
+Reverie
+      ↓
+Transcription
+```
+
+Internally it uses:
+
+* `QThread`
+* `asyncio`
+* WebSockets
+* a bounded audio queue
+
+Its send and receive operations are handled concurrently. 
+
+---
+
+# 9. `VoskOfflineWorker`
+
+## Responsibility
+
+Handles local/offline speech recognition.
+
+Flow:
+
+```text
+Audio
+ ↓
+VoskOfflineWorker
+ ↓
+Vosk Model
+ ↓
+Partial / Final Result
+ ↓
+CaptionOverlay
+```
+
+The implementation includes:
+
+* model resolution
+* model loading
+* model caching
+* VAD
+* partial results
+* final results
+
+### Current state
+
+🟡 **Implemented, with model/runtime verification remaining**
+
+---
+
+# 10. `LanguageDetector`
+
+## Responsibility
+
+Provides audio-based language identification.
+
+Flow:
+
+```text
+Audio
+ ↓
+LanguageDetector
+ ↓
+SpeechBrain / ECAPA-TDNN
+ ↓
+Language + Confidence
+ ↓
+CaptionOverlay
+```
+
+It operates as a separate worker rather than directly inside the UI thread.
+
+### Current state
+
+🟡 **Implemented; runtime model/dependency verification remains**
+
+---
+
+# 11. `caption_app/translation.py`
+
+## Role
+
+Contains the translation subsystem.
+
+It supports:
+
+```text
+Online → Reverie
+Offline → IndicTrans2
+```
+
+and provides:
+
+```text
+TranslationWorker
+```
+
+Responsibilities include:
+
+* translation requests
+* translation queue
+* stale-request handling
+* online/offline mode
+* model loading
+* result/error handling 
+
+### Importance
+
+**High**
+
+---
+
+# 12. `TranslationWorker`
+
+Its role is to ensure translation happens without blocking the GUI.
+
+Conceptually:
+
+```text
+Transcript
+     ↓
+TranslationWorker
+     ↓
+Queue
+     ↓
+Reverie / IndicTrans2
+     ↓
+Translation Result
+     ↓
+Qt Signal
+     ↓
+CaptionOverlay
+```
+
+The worker can also manage stale/duplicate translation requests so rapidly changing captions do not cause unnecessary processing.
+
+---
+
+# 13. `caption_app/simplification.py`
+
+## Role
+
+Contains the text-simplification subsystem.
+
+The documented implementations include:
+
+```text
+SmartSimplifier
+LightSimplifier
+GroqSimplifier
+GeminiSimplifier
+HybridSimplifier
+```
+
+Its responsibilities include:
+
+* local NLP simplification
+* LLM-based simplification
+* hybrid processing
+* simplification state 
+
+### Importance
+
+**High**
+
+---
+
+# 14. `caption_app/sign_language.py`
+
+## Role
+
+Contains the webcam-based sign-recognition implementation.
+
+Important components include:
+
+```text
+SignLanguageRecognizer
+SignLanguageWorker
+```
+
+Pipeline:
+
+```text
+Webcam
+ ↓
+OpenCV
+ ↓
+MediaPipe
+ ↓
+Hand Landmarks
+ ↓
+Feature Extraction
+ ↓
+ML Classifier
+ ↓
+Text
+```
+
+The repository's implementation includes the surrounding recognition pipeline, but the trained inference model is not present in the supplied archive. 
+
+### Current state
+
+🟡 **Integration implemented; model artifact unresolved**
+
+---
+
+# 15. `caption_app/isl_display.py`
+
+## Role
+
+Contains the **speech/text → Indian Sign Language visualization** functionality.
+
+The basic lookup process is:
+
+```text
+Text
+ ↓
+Phrase / Word Lookup
+ ↓
+ISL GIF
+```
+
+with fallback:
+
+```text
+Word
+ ↓
+Letters
+ ↓
+Letter Images
+```
+
+This module therefore acts as the bridge between recognized text and the available local ISL assets. 
+
+### Current state
+
+✅ **Implemented in source**
+
+---
+
+# 16. `caption_app/config.py`
+
+## Role
+
+Handles application/runtime configuration.
+
+It contains configuration related to:
+
+* API credentials/configuration
+* default settings
+* service configuration 
+
+Sensitive configuration should remain outside the public repository.
+
+---
+
+# 17. `caption_app/constants.py`
+
+## Role
+
+Contains application-wide constants and language/model metadata.
+
+Important responsibilities include:
+
+* language definitions
+* Vosk model metadata
+* Vosk language resolution
+* model availability/loading support 
+
+It separates static/runtime metadata from the feature-processing modules.
+
+---
+
+# 18. `caption_app/dialogs.py`
+
+## Role
+
+Contains desktop dialogs/settings-related UI.
+
+Documented areas include:
+
+* settings
+* caption configuration
+* Vosk model management 
+
+The Vosk model-management interface allows the application to handle local speech-recognition model availability.
+
+---
+
+# 19. `Handwave-main/`
+
+## Role
+
+`Handwave-main/` is a **supporting sign-language-related project/component** included in the repository.
+
+It contains material associated with:
+
+* data collection
+* sign-language training
+* model-related work
+* supporting code
+* training resources 
+
+### Important distinction
+
+The existence of this folder does not mean every file inside it is loaded by the active desktop runtime.
+
+The active desktop integration is through:
+
+```text
+caption_app/sign_language.py
+```
+
+---
+
+# 20. `sign-language-master/`
+
+## Role
+
+Provides sign-language assets/supporting material used by the ISL visualization system.
+
+Important asset locations include:
+
+```text
+sign-language-master/
+├── ISL_Gifs/
+└── letters/
+```
+
+These assets support phrase/word visuals and letter-level fallback.
+
+---
+
+# 21. `tests/`
+
+The repository contains test/development material.
+
+The existing tests are focused more on:
+
+* model functionality
+* simplification/AI components
+* feature-level development
+
+than on complete end-to-end application testing.
+
+### Current state
+
+🟡 **Partial test coverage**
+
+A complete automated test suite for every user workflow is not established by the current documentation.
+
+---
+
+# 22. `.github/`
+
+The repository contains:
+
+```text
+.github/
+└── workflows/
+```
+
+These workflows provide GitHub-based automation.
+
+The current project should describe this as:
+
+> **Repository/build automation**
+
+rather than claiming a full production deployment pipeline.
+
+---
+
+# 23. Build / Packaging Files
+
+The repository includes build-related files such as:
+
+```text
+build.py
+build_exe.py
+build_simple.py
+build.bat
+pipeline.py
+```
+
+Their purpose is to support:
+
+* local builds
+* packaging
+* executable generation
+* development/build pipelines
+
+### Current state
+
+🟡 **Build infrastructure exists; final `.exe` verification remains**
+
+---
+
+# 24. Configuration and Dependency Files
+
+Important repository-level files include:
+
+```text
+requirements.txt
+config.example.json
+README.md
+```
+
+These provide:
+
+* dependency definitions
+* configuration templates
+* setup/documentation
+
+However, installation files alone are not authoritative proof of feature usage. The source implementation remains the authority.
+
+---
+
+# 25. Legacy / Alternate Material
+
+The repository also contains an alternate/nested caption-project version.
+
+This creates potential ambiguity about what is current.
+
+The active runtime path is:
+
+```text
+main.py
+    ↓
+root caption_app/
+```
+
+Therefore the primary implementation should be treated as the **root `caption_app/`** unless source/build configuration proves otherwise.
+
+### Current state
+
+🟡 **Repository cleanup required**
+
+Before public release, legacy/alternate material should be clearly:
+
+* removed,
+* separated,
+* or explicitly labeled.
+
+---
+
+# 26. Active vs Supporting vs Legacy
+
+The repository should be mentally classified as:
+
+### 🟢 Active Core
+
+```text
+main.py
+caption_app/
+```
+
+### 🟡 Supporting
+
+```text
+Handwave-main/
+sign-language-master/
+tests/
+.github/
+build/configuration files
+```
+
+### 🟠 Alternate / Legacy
+
+```text
+older or duplicated caption-project material
+```
+
+This prevents future developers from accidentally modifying an inactive copy.
+
+---
+
+# 27. Runtime Dependency Graph
+
+The main runtime dependency structure is:
+
+```text
+main.py
+   ↓
+caption_app/main_window.py
+   │
+   ├── audio.py
+   │
+   ├── stt_workers.py
+   │
+   ├── translation.py
+   │
+   ├── simplification.py
+   │
+   ├── sign_language.py
+   │
+   └── isl_display.py
+```
+
+Supporting resources:
+
+```text
+stt_workers.py
+      ↓
+Vosk models / SpeechBrain resources
+
+translation.py
+      ↓
+IndicTrans2 models / toolkit
+
+sign_language.py
+      ↓
+trained sign model / Handwave-related resources
+
+isl_display.py
+      ↓
+ISL GIFs / letter assets
+```
+
+---
+
+# 28. Module Interaction
+
+The normal data path is:
+
+```text
+AudioCapture
+     ↓
+STT
+     ↓
+CaptionOverlay
+     ├──────────────→ TranslationWorker
+     ├──────────────→ Simplification
+     └──────────────→ ISL
+```
+
+The webcam path is:
+
+```text
+Camera
+   ↓
+SignLanguageWorker
+   ↓
+CaptionOverlay
+   ↓
+Text
+```
+
+Language detection operates alongside the main STT path:
+
+```text
+Audio
+ ├────────→ LanguageDetector
+ │              ↓
+ │        Detected language
+ │
+ └────────→ STT Worker
+                ↓
+             Transcript
+```
+
+---
+
+# 29. Which Files Matter Most for Interviews?
+
+## Tier 1 — Must Understand Deeply
+
+```text
+main.py
+caption_app/main_window.py
+caption_app/audio.py
+caption_app/stt_workers.py
+```
+
+These establish:
+
+* startup
+* UI
+* audio flow
+* concurrency
+* STT
+* language detection
+* worker lifecycle
+
+## Tier 2 — Must Understand Functionally
+
+```text
+caption_app/translation.py
+caption_app/simplification.py
+caption_app/sign_language.py
+caption_app/isl_display.py
+```
+
+These establish the major product capabilities.
+
+## Tier 3 — Supporting Knowledge
+
+```text
+caption_app/config.py
+caption_app/constants.py
+caption_app/dialogs.py
+build scripts
+tests
+CI workflows
+```
+
+These matter for:
+
+* configuration
+* model management
+* packaging
+* testing
+* deployment/automation
+
+---
+
+# 30. Where Remaining Implementation Will Likely Touch
+
+Future implementation should begin by checking the existing modules rather than creating new parallel systems.
+
+### Model/setup work
+
+Likely areas:
+
+```text
+caption_app/constants.py
+caption_app/config.py
+caption_app/stt_workers.py
+caption_app/translation.py
+caption_app/sign_language.py
+```
+
+### Runtime/build work
+
+Likely areas:
+
+```text
+build.py
+build_exe.py
+build_simple.py
+build.bat
+pipeline.py
+.github/workflows/
+```
+
+### Documentation/reproducibility
+
+Likely areas:
+
+```text
+README.md
+requirements.txt
+config.example.json
+```
+
+### Repository cleanup
+
+Likely areas:
+
+```text
+legacy/alternate project directories
+duplicate caption code
+supporting resources
+```
+
+The exact files to modify must be confirmed from the current code before implementation.
+
+---
+
+# 31. Current Structure Status
+
+| Area                       | Current State | Remaining                                     |
+| -------------------------- | ------------- | --------------------------------------------- |
+| Root entry point           | ✅             | None                                          |
+| Core `caption_app/`        | ✅             | Continue only through targeted implementation |
+| Audio module               | ✅             | Runtime verification                          |
+| STT module                 | ✅             | Model/setup verification                      |
+| Translation module         | ✅             | Offline model/toolkit verification            |
+| Simplification module      | ✅             | Runtime verification                          |
+| Sign-language module       | 🟡            | Resolve trained model                         |
+| ISL display                | ✅             | Runtime verification                          |
+| Config                     | ✅             | Final setup documentation                     |
+| Constants/model management | ✅             | Complete model inventory                      |
+| Dialogs/settings           | ✅             | Final UX verification                         |
+| Supporting sign resources  | ✅             | Confirm active dependencies                   |
+| Tests                      | 🟡            | Add/verify critical integration tests         |
+| Build infrastructure       | 🟡            | Verify final executable                       |
+| CI                         | 🟡            | Verify current workflow                       |
+| Repository organization    | 🟡            | Clean legacy/duplicate material               |
+
+---
+
+# 32. Repository Definition of Done
+
+The repository structure will be considered final when:
+
+```text
+☐ Active application is unambiguous
+☐ Legacy/alternate code is clearly separated
+☐ Required resources are identified
+☐ Model locations/requirements are documented
+☐ Dependencies are reproducible
+☐ Tests are discoverable
+☐ Build files are understandable
+☐ Final .exe build path is documented
+☐ README reflects the current implementation
+☐ Future developers can identify the correct module to modify
+```
+
+---
+
+# 33. Rules for Future Code Changes
+
+Any future implementation should follow these principles:
+
+### 1. Modify the existing active module
+
+Do not create duplicate implementations without a clear architectural reason.
+
+### 2. Preserve the worker architecture
+
+Long-running or blocking tasks should remain outside the GUI thread.
+
+### 3. Reuse existing signals/interfaces
+
+New functionality should integrate with the current Qt worker/event model where appropriate.
+
+### 4. Preserve online/offline separation
+
+Do not accidentally make local features dependent on online services.
+
+### 5. Keep model resources explicit
+
+A model required at runtime must have a documented source/location/setup process.
+
+### 6. Update documentation with implementation
+
+After adding a feature:
+
+```text
+Code
+ ↓
+Tests
+ ↓
+Status
+ ↓
+Documentation
+ ↓
+README
+```
+
+---
+
+# PART 3 — FINAL STRUCTURE SUMMARY
+
+### Active application
+
+```text
+main.py
+    ↓
+caption_app/
+```
+
+### Core orchestration
+
+```text
+main_window.py
+```
+
+### Audio
+
+```text
+audio.py
+```
+
+### Speech + language
+
+```text
+stt_workers.py
+```
+
+### Translation
+
+```text
+translation.py
+```
+
+### Simplification
+
+```text
+simplification.py
+```
+
+### Sign recognition
+
+```text
+sign_language.py
+```
+
+### ISL display
+
+```text
+isl_display.py
+```
+
+### Configuration/model management
+
+```text
+config.py
+constants.py
+dialogs.py
+```
+
+### Supporting resources
+
+```text
+Handwave-main/
+sign-language-master/
+```
+
+### Verification/build
+
+```text
+tests/
+.github/
+build scripts
+```
+
+### Main known structural issue
+
+**Legacy/alternate project material makes the repository less immediately clear than it should be.**
+
+### Main future implementation principle
+
+> **Extend the active root `caption_app/` architecture rather than creating a separate parallel application.**
+
+### Target final state
+
+> **A clean, unambiguous, reproducible repository where another developer can identify the active runtime path, required dependencies/resources, correct module for each feature, and exact location for implementing remaining work.**

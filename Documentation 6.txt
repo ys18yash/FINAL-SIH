@@ -1,0 +1,997 @@
+# PART 6 — ACCESSIBILITY FEATURES & END-TO-END WORKFLOWS
+
+## Accessibility Platform
+
+### Real-Time Assistive Communication System
+
+**Final Master Project Documentation — Part 6**
+
+> **Purpose:** This document explains the complete user-facing workflows of the project from input to output. It distinguishes the currently implemented workflow from remaining verification/setup work and defines what the complete final workflow should look like.
+
+---
+
+# 1. Accessibility Workflow Model
+
+The platform has two primary input directions.
+
+### Direction A — Speech/Audio → Accessible Output
+
+```text
+Audio
+  ↓
+Speech Recognition
+  ↓
+Text
+  ↓
+Translation / Simplification / ISL
+  ↓
+Accessible Output
+```
+
+### Direction B — Sign → Text
+
+```text
+Webcam
+  ↓
+Hand Detection
+  ↓
+ML Recognition
+  ↓
+Text
+```
+
+The project's central accessibility goal is to transform communication into forms accessible to deaf and hard-of-hearing users. 
+
+---
+
+# 2. Workflow A — Microphone → Live Caption
+
+## Current flow
+
+```text
+Microphone
+    ↓
+sounddevice
+    ↓
+AudioCapture
+    ↓
+Audio Processing
+    ↓
+STT Worker
+    ↓
+Online Reverie / Offline Vosk
+    ↓
+Transcript
+    ↓
+CaptionOverlay
+    ↓
+Live Caption
+```
+
+The microphone path is implemented in the current application. 
+
+### Status
+
+✅ **IMPLEMENTED**
+
+### Remaining
+
+Final hardware/runtime verification.
+
+---
+
+# 3. Workflow B — System Audio → Live Caption
+
+The application can caption audio being played by Windows.
+
+```text
+Browser / Video / Meeting
+          ↓
+     Windows Audio
+          ↓
+     WASAPI Loopback
+          ↓
+      PyAudioWPatch
+          ↓
+      AudioCapture
+          ↓
+      STT Worker
+          ↓
+        Caption
+```
+
+This avoids requiring the computer to play the audio through a speaker and then capture it again through a microphone. 
+
+### Status
+
+✅ **IMPLEMENTED**
+
+### Remaining
+
+Verify on the intended Windows environments.
+
+---
+
+# 4. Workflow C — Microphone + System Audio
+
+The application can combine both sources.
+
+```text
+Microphone ───────┐
+                  ├──→ Combined Audio → STT → Caption
+System Audio ─────┘
+```
+
+### Use case
+
+This can be useful when the user and another person/system are producing audio at the same time.
+
+### Status
+
+✅ **IMPLEMENTED** 
+
+---
+
+# 5. Workflow D — Online Speech Recognition
+
+```text
+AudioCapture
+    ↓
+STTWorker
+    ↓
+Audio Queue
+    ↓
+WebSocket
+    ↓
+Reverie STT
+    ↓
+Partial / Final Transcript
+    ↓
+Qt Signal
+    ↓
+CaptionOverlay
+```
+
+The online path is streaming and asynchronous. 
+
+### Status
+
+✅ **IMPLEMENTED**
+
+---
+
+# 6. Workflow E — Offline Speech Recognition
+
+```text
+AudioCapture
+    ↓
+VoskOfflineWorker
+    ↓
+Vosk Model
+    ↓
+Partial / Final Text
+    ↓
+CaptionOverlay
+```
+
+### Requirements
+
+* Vosk dependency
+* appropriate Vosk model
+* valid local model setup 
+
+### Status
+
+🟡 **IMPLEMENTED — RUNTIME/MODEL VERIFICATION REQUIRED**
+
+The code exists, but the complete offline runtime must be verified on the intended machine.
+
+---
+
+# 7. Workflow F — Automatic Language Detection
+
+When automatic language detection is enabled:
+
+```text
+Audio
+ ↓
+LanguageDetector
+ ↓
+SpeechBrain / ECAPA-TDNN
+ ↓
+Language + Confidence
+ ↓
+Validation
+ ↓
+Language Normalization
+ ↓
+STT Configuration
+ ↓
+Captioning
+```
+
+The implementation includes detection safeguards such as:
+
+* minimum audio duration
+* confidence threshold
+* cooldown
+* supported-language filtering 
+
+### Status
+
+🟡 **IMPLEMENTED — MODEL/RUNTIME VERIFICATION REQUIRED**
+
+---
+
+# 8. Workflow G — Manual Language Selection
+
+The user can bypass automatic detection and choose a source language manually.
+
+```text
+User Selects Language
+        ↓
+Application Language State
+        ↓
+STT Configuration
+        ↓
+Speech Recognition
+```
+
+This is useful when:
+
+* the language is already known
+* automatic detection is undesirable
+* the environment makes automatic detection unreliable
+
+### Status
+
+✅ **IMPLEMENTED**
+
+---
+
+# 9. Workflow H — Speech → Original Caption
+
+The original transcript is the central text representation.
+
+```text
+Speech
+  ↓
+STT
+  ↓
+Original Transcript
+  │
+  ├──→ Display
+  ├──→ Translation
+  ├──→ Simplification
+  └──→ ISL
+```
+
+This is important because the original transcript remains the source for downstream transformations. 
+
+---
+
+# 10. Workflow I — Caption → Translation
+
+```text
+Original Caption
+       ↓
+TranslationWorker
+       ↓
+┌───────────────┐
+│               │
+▼               ▼
+Online         Offline
+Reverie        IndicTrans2
+│               │
+└───────┬───────┘
+        ↓
+Translated Caption
+        ↓
+Accessible UI
+```
+
+### Status
+
+🟡 **Overall translation path implemented; offline model/toolkit verification remains**
+
+---
+
+# 11. Workflow J — Online Translation
+
+```text
+Source Text
+    ↓
+TranslationWorker
+    ↓
+Reverie HTTP API
+    ↓
+Translated Text
+    ↓
+UI
+```
+
+The implementation handles request construction, credentials, timeout, response parsing and errors. 
+
+### Status
+
+✅ **IMPLEMENTED**
+
+### Remaining
+
+API/runtime verification.
+
+---
+
+# 12. Workflow K — Offline Translation
+
+```text
+Source Text
+    ↓
+IndicTrans2
+    ↓
+Local Model
+    ↓
+Translated Text
+```
+
+For Indic-to-Indic translation:
+
+```text
+Source Indic
+    ↓
+English
+    ↓
+Target Indic
+```
+
+### Status
+
+🟡 **IMPLEMENTED — MODEL/TOOLKIT VERIFICATION REQUIRED** 
+
+---
+
+# 13. Workflow L — Caption → Simplified Text
+
+```text
+Original Caption
+       ↓
+Simplification Layer
+       ↓
+┌───────────────┐
+│               │
+▼               ▼
+Local NLP     Online LLM
+│               │
+├ spaCy         ├ Groq
+├ NLTK          └ Gemini
+└ WordNet
+       │
+       ▼
+Simplified Caption
+```
+
+The project intentionally supports both local and external processing paths. 
+
+### Status
+
+✅ **IMPLEMENTED IN SOURCE**
+
+### Remaining
+
+Runtime/API verification for the selected paths.
+
+---
+
+# 14. Workflow M — Stable Simplification
+
+Rapidly changing partial captions should not necessarily trigger simplification on every update.
+
+The application maintains simplification state and timing.
+
+```text
+Partial Caption Updates
+        ↓
+Pending Text
+        ↓
+Stability / Timer
+        ↓
+Simplification
+        ↓
+Simplified Caption
+```
+
+This reduces unnecessary processing and makes output more stable. 
+
+---
+
+# 15. Workflow N — Caption → ISL
+
+```text
+Speech
+  ↓
+STT
+  ↓
+Text
+  ↓
+ISL Converter
+  ↓
+Phrase?
+ ├── Yes → Phrase GIF
+ └── No
+      ↓
+    Word?
+     ├── Yes → Word GIF
+     └── No
+          ↓
+      Letter Images
+```
+
+This lookup strategy is implemented in the current application. 
+
+### Status
+
+✅ **IMPLEMENTED**
+
+---
+
+# 16. Workflow O — Phrase-Level ISL
+
+When a phrase asset exists:
+
+```text
+Text
+ ↓
+Phrase Match
+ ↓
+Phrase GIF
+ ↓
+ISL Display
+```
+
+This provides a richer visual representation than spelling every character individually.
+
+### Status
+
+✅ **IMPLEMENTED**
+
+---
+
+# 17. Workflow P — Word-Level ISL
+
+When a phrase is unavailable:
+
+```text
+Text
+ ↓
+Word Matching
+ ↓
+Word GIFs
+ ↓
+ISL Display
+```
+
+### Status
+
+✅ **IMPLEMENTED**
+
+---
+
+# 18. Workflow Q — Letter-Level ISL Fallback
+
+When a word-level asset is unavailable:
+
+```text
+Word
+ ↓
+Characters
+ ↓
+Letter Assets
+ ↓
+ISL Display
+```
+
+This gives the system a fallback representation instead of stopping at a missing asset.
+
+### Status
+
+✅ **IMPLEMENTED**
+
+---
+
+# 19. Workflow R — Webcam Sign → Text
+
+The second sign-language workflow is:
+
+```text
+Webcam
+ ↓
+OpenCV
+ ↓
+MediaPipe Hands
+ ↓
+Hand Landmarks
+ ↓
+Feature Extraction
+ ↓
+ML Classifier
+ ↓
+Prediction Stabilization
+ ↓
+Text
+```
+
+This is separate from the speech/text → ISL workflow.
+
+### Status
+
+🟡 **INTEGRATION IMPLEMENTED — TRAINED MODEL REQUIRED**
+
+The software pipeline exists, but the trained model is missing from the supplied archive. 
+
+---
+
+# 20. Workflow S — Sign Prediction Stabilization
+
+Because camera predictions can fluctuate:
+
+```text
+Frame 1 → A
+Frame 2 → A
+Frame 3 → B
+Frame 4 → A
+Frame 5 → A
+        ↓
+Stable prediction → A
+```
+
+The implementation uses stabilization logic to reduce transient incorrect predictions.
+
+### Status
+
+✅ **PIPELINE IMPLEMENTED**
+
+### Remaining
+
+Verify using the correct trained model.
+
+---
+
+# 21. Workflow T — Online STT Failure → Offline
+
+This is one of the project's important reliability flows.
+
+```text
+Online Reverie STT
+        ↓
+Connection / Response Monitoring
+        ↓
+Failure / Timeout
+        ↓
+Fallback Logic
+        ↓
+Stop Online Worker
+        ↓
+Start Vosk Worker
+        ↓
+Continue Captioning
+```
+
+The source contains network checking, watchdog logic and automatic fallback behavior. 
+
+### Status
+
+✅ **IMPLEMENTED IN SOURCE**
+
+### Remaining
+
+Real-world failure-path testing.
+
+---
+
+# 22. Workflow U — Offline → Online Recovery
+
+When connectivity comes back:
+
+```text
+Offline Vosk
+     ↓
+Network Monitoring
+     ↓
+Connectivity Restored
+     ↓
+Retry Reverie
+     ↓
+Online Worker
+     ↓
+Stop Offline Worker
+     ↓
+Resume Online STT
+```
+
+The application distinguishes automatic recovery from an explicit user-selected offline mode.
+
+### Status
+
+✅ **IMPLEMENTED IN SOURCE**
+
+### Remaining
+
+Runtime verification.
+
+---
+
+# 23. Workflow V — Translation Queue
+
+Live STT may produce rapidly changing text:
+
+```text
+Text A
+  ↓
+Queue
+
+Text B
+  ↓
+Queue
+
+Text C
+  ↓
+Queue
+```
+
+Older translation work may become stale.
+
+The translation subsystem uses queue/timestamp/state mechanisms to reduce processing of obsolete caption versions.
+
+### Engineering goal
+
+> Prioritize useful, current output over processing every historical intermediate caption.
+
+### Status
+
+✅ **IMPLEMENTED**
+
+---
+
+# 24. Workflow W — Target Language Change
+
+When the user changes the target language:
+
+```text
+Target Language A
+       ↓
+User selects Language B
+       ↓
+Update translation state
+       ↓
+Invalidate old queued work
+       ↓
+New translations use Language B
+```
+
+The purpose is to avoid old translations appearing after the user has switched languages.
+
+### Status
+
+✅ **IMPLEMENTED IN SOURCE**
+
+---
+
+# 25. Workflow X — Dual Translation
+
+The application can maintain two target languages:
+
+```text
+                    Original Text
+                          │
+                 ┌────────┴────────┐
+                 ▼                 ▼
+           Translation 1     Translation 2
+                 │                 │
+              Target A          Target B
+```
+
+This is achieved using two translation worker instances. 
+
+### Status
+
+✅ **IMPLEMENTED**
+
+---
+
+# 26. Workflow Y — Complete User Session
+
+A full advanced session can be represented as:
+
+```text
+Launch Application
+        ↓
+Select Audio Source
+        ↓
+Select Source Language / Auto Detection
+        ↓
+Select Online / Offline Mode
+        ↓
+Optional Translation
+        ↓
+Optional Simplification
+        ↓
+Optional ISL
+        ↓
+Start
+        ↓
+Audio Capture
+        ↓
+Language Detection
+        ↓
+Speech Recognition
+        ↓
+Original Caption
+        │
+   ┌────┼───────────────┐
+   │    │               │
+   ▼    ▼               ▼
+Translate Simplify      ISL
+   │    │               │
+   └────┴───────────────┘
+             ↓
+       Accessible Output
+             ↓
+       Network Failure?
+          │
+         Yes
+          ↓
+     Offline Fallback
+          ↓
+     Continue Session
+             ↓
+           Stop
+             ↓
+       Worker Cleanup
+```
+
+This represents the complete intended user-facing processing flow.
+
+---
+
+# 27. Workflow Z — Shutdown
+
+A clean shutdown should follow:
+
+```text
+User Stops / Closes Application
+            ↓
+Stop Audio Capture
+            ↓
+Stop Translation Workers
+            ↓
+Stop STT Workers
+            ↓
+Stop Sign Worker
+            ↓
+Clear Queues / Pending Work
+            ↓
+Release Devices / Connections
+            ↓
+Close Application
+```
+
+Worker lifecycle and cleanup are part of the current application architecture.
+
+### Status
+
+✅ **Implemented in source**
+
+### Remaining
+
+Verify clean shutdown across all active feature combinations.
+
+---
+
+# 28. End-to-End Feature Matrix
+
+| Workflow                      | Current State | Remaining                  |
+| ----------------------------- | ------------- | -------------------------- |
+| Microphone → Caption          | ✅             | Runtime verification       |
+| System Audio → Caption        | ✅             | Runtime verification       |
+| Combined Audio → Caption      | ✅             | Runtime verification       |
+| Online STT                    | ✅             | API/runtime verification   |
+| Offline STT                   | 🟡            | Model verification         |
+| Manual language selection     | ✅             | None major                 |
+| Automatic language detection  | 🟡            | Model/runtime verification |
+| Caption → Online Translation  | ✅             | API verification           |
+| Caption → Offline Translation | 🟡            | Model/toolkit verification |
+| Caption → Simplification      | ✅             | Runtime verification       |
+| Caption → Phrase ISL          | ✅             | Asset/runtime verification |
+| Caption → Word ISL            | ✅             | Asset/runtime verification |
+| Caption → Letter ISL          | ✅             | Asset/runtime verification |
+| Webcam → Sign Text            | 🟡            | Trained model              |
+| Online → Offline fallback     | ✅             | Failure testing            |
+| Offline → Online recovery     | ✅             | Failure testing            |
+| Dual translation              | ✅             | Runtime verification       |
+| Clean worker shutdown         | ✅             | Combined-workflow testing  |
+
+---
+
+# 29. Current vs Target Workflow State
+
+## Already Implemented
+
+The source contains implementations for:
+
+* audio capture
+* online STT
+* offline Vosk STT
+* language detection
+* translation
+* simplification
+* ISL visualization
+* sign-recognition pipeline
+* worker architecture
+* fallback/recovery
+
+This is consistent with the current implementation audit. 
+
+## Remaining
+
+The main remaining work is not the invention of new workflows.
+
+It is:
+
+```text
+Existing Workflow
+      ↓
+Required Model/Dependency
+      ↓
+Runtime Verification
+      ↓
+Failure Testing
+      ↓
+Final .exe Verification
+```
+
+---
+
+# 30. What Must Be Implemented Before Calling the Workflows Final
+
+### Critical
+
+**1. Sign-recognition model resolution**
+
+Without the trained model, the webcam sign workflow cannot be considered fully reproducible.
+
+**2. Offline model verification**
+
+Confirm:
+
+* Vosk
+* SpeechBrain
+* IndicTrans2
+
+**3. Final executable verification**
+
+Confirm the workflows actually work in the packaged application.
+
+---
+
+# 31. What Does NOT Need a New Workflow
+
+The project does not need additional workflows such as:
+
+* user accounts
+* web backend
+* database synchronization
+* chatbot
+* cloud dashboard
+* microservices
+
+Those would change the product scope rather than complete the existing accessibility system.
+
+---
+
+# 32. Target 100%-Complete User Experience
+
+The final product should allow:
+
+```text
+1. Launch application
+        ↓
+2. Select audio/webcam features
+        ↓
+3. Start processing
+        ↓
+4. Receive real-time captions/sign results
+        ↓
+5. Translate/simplify/display ISL as needed
+        ↓
+6. Automatically recover from temporary online STT failure
+        ↓
+7. Stop cleanly
+```
+
+with all required models, dependencies and packaged resources available.
+
+---
+
+# 33. Definition of Done for End-to-End Workflows
+
+A workflow is complete only when:
+
+```text
+Code Exists
+    ↓
+Dependencies Available
+    ↓
+Required Model/Asset Available
+    ↓
+Workflow Runs
+    ↓
+Output Reaches UI
+    ↓
+Error Case Works
+    ↓
+Cleanup Works
+    ↓
+Packaged Version Works
+```
+
+This definition applies to the entire project.
+
+---
+
+# 34. Future Implementation Rules
+
+When implementing any remaining workflow work:
+
+### Do
+
+* reuse existing workers
+* reuse current signals
+* preserve existing state management
+* preserve online/offline architecture
+* test normal + failure paths
+* update status after verification
+
+### Do not
+
+* create duplicate pipelines
+* bypass the worker architecture
+* block the GUI thread
+* invent APIs
+* assume missing models exist
+* mark a feature complete without testing
+
+---
+
+# PART 6 — FINAL SUMMARY
+
+### Primary workflow
+
+**Audio → STT → Text → Accessible Processing → UI**
+
+### Secondary workflow
+
+**Webcam → MediaPipe → ML → Text**
+
+### Accessibility outputs
+
+**Captions, Translation, Simplification, ISL**
+
+### Reliability
+
+**Online STT → failure detection → offline Vosk → recovery**
+
+### Current state
+
+**Most workflows implemented**
+
+### Main unresolved workflow dependency
+
+**Trained sign-recognition model**
+
+### Main finalization work
+
+**Model/resource verification, runtime testing, failure testing, packaging verification**
+
+### Target final state
+
+> **Every major user workflow runs end-to-end in the verified application and final `.exe`, with all required dependencies, models, assets, error handling and cleanup behavior documented and reproducible.**

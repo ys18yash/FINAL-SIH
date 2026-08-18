@@ -1,0 +1,1379 @@
+# PART 5 — CORE APPLICATION, FEATURES & IMPLEMENTATION
+
+## Accessibility Platform
+
+### Real-Time Assistive Communication System
+
+**Final Master Project Documentation — Part 5**
+
+> **Purpose:** This document is the canonical reference for what the desktop application actually does, how each major feature works, which existing code is responsible for it, what is already implemented, and what still needs to be completed or verified. It is intended to let another developer or AI understand the feature implementation without the previous conversation.
+
+---
+
+# 1. Core Application
+
+The desktop application is a **PyQt5-based real-time accessibility application** centered around:
+
+```text
+caption_app/main_window.py
+```
+
+and:
+
+```text
+CaptionOverlay
+```
+
+The main role of the application is to take spoken/audio input and transform it into accessible visual information. 
+
+The application supports:
+
+```text
+Audio Input
+     ↓
+Speech Recognition
+     ↓
+Text
+     ↓
+Optional Accessibility Processing
+     ├── Translation
+     ├── Simplification
+     └── ISL
+     ↓
+Accessible Output
+```
+
+A separate webcam pipeline handles sign input.
+
+---
+
+# 2. Main User Experience
+
+The normal workflow is:
+
+```text
+User
+ ↓
+Select audio source
+ ↓
+Select language / processing mode
+ ↓
+Start
+ ↓
+Audio Capture
+ ↓
+Speech Recognition
+ ↓
+Caption
+ ↓
+Optional:
+ ├── Translation
+ ├── Simplification
+ └── ISL
+ ↓
+Accessible Output
+```
+
+The UI provides controls for:
+
+* audio/source selection
+* source language
+* online/offline processing
+* translation
+* target language
+* simplification
+* sign-language functionality
+* ISL display
+* settings
+* caption appearance
+* start/stop
+* clear/copy operations 
+
+---
+
+# 3. Desktop Caption Interface
+
+The application's primary UI is a **caption-oriented desktop interface** rather than a conventional form/dashboard.
+
+Its primary purpose is to keep recognized speech visible while processing occurs in the background.
+
+```text
+Audio
+  ↓
+Recognition
+  ↓
+┌─────────────────────────┐
+│    Caption Overlay      │
+│                         │
+│   "Hello everyone"      │
+└─────────────────────────┘
+```
+
+This makes the caption overlay the primary user-facing accessibility surface. 
+
+---
+
+# 4. Audio Input Features
+
+The application supports three main audio-input modes.
+
+## 4.1 Microphone
+
+```text
+Microphone
+   ↓
+sounddevice
+   ↓
+AudioCapture
+   ↓
+Audio Normalization
+   ↓
+STT
+   ↓
+Text
+```
+
+### Status
+
+✅ **IMPLEMENTED**
+
+The feature is represented directly in the source architecture. 
+
+---
+
+## 4.2 Windows System Audio
+
+The application can capture audio being played by Windows.
+
+```text
+Browser / Video / Meeting
+          ↓
+     Windows Audio
+          ↓
+     WASAPI Loopback
+          ↓
+      PyAudioWPatch
+          ↓
+      AudioCapture
+          ↓
+          STT
+          ↓
+       Caption
+```
+
+This is useful for captioning:
+
+* browser audio
+* videos
+* meetings
+* desktop applications
+* other system-generated audio 
+
+### Status
+
+✅ **IMPLEMENTED**
+
+---
+
+## 4.3 Microphone + System Audio
+
+The application also supports combined input:
+
+```text
+Microphone
+     +
+System Audio
+     ↓
+Combined Audio
+     ↓
+STT
+     ↓
+Caption
+```
+
+### Status
+
+✅ **IMPLEMENTED** 
+
+---
+
+# 5. Speech Recognition Modes
+
+The desktop application supports two major STT paths.
+
+```text
+                 Audio
+                   │
+          ┌────────┴────────┐
+          │                 │
+       Online             Offline
+          │                 │
+       Reverie             Vosk
+       WebSocket        Local Model
+          │                 │
+          └────────┬────────┘
+                   ↓
+                 Text
+```
+
+The user can control the processing mode, and the application also has fallback/recovery behavior for unhealthy online sessions. 
+
+---
+
+# 6. Online Speech-to-Text
+
+## Implementation
+
+The online STT flow is:
+
+```text
+Audio
+ ↓
+AudioCapture
+ ↓
+STTWorker
+ ↓
+Audio Queue
+ ↓
+WebSocket
+ ↓
+Reverie
+ ↓
+Transcript
+ ↓
+CaptionOverlay
+```
+
+The worker uses streaming communication rather than separate requests for every audio fragment.
+
+### Characteristics
+
+* streaming
+* asynchronous
+* network-dependent
+* partial/final recognition
+* WebSocket-based communication 
+
+### Status
+
+✅ **IMPLEMENTED**
+
+---
+
+# 7. Online STT Partial and Final Results
+
+The recognition system can work with evolving speech.
+
+### Partial result
+
+Example:
+
+```text
+"I am going..."
+```
+
+This can continue changing as more audio arrives.
+
+### Final result
+
+Example:
+
+```text
+"I am going home."
+```
+
+The distinction allows low-latency captions without treating every intermediate recognition result as permanent. 
+
+### Status
+
+✅ **IMPLEMENTED**
+
+---
+
+# 8. Offline Speech-to-Text
+
+The offline flow is:
+
+```text
+Audio
+ ↓
+AudioCapture
+ ↓
+VoskOfflineWorker
+ ↓
+Vosk Model
+ ↓
+Partial / Final Text
+ ↓
+CaptionOverlay
+```
+
+The implementation includes model management and local Vosk processing.
+
+### Requirements
+
+* Vosk
+* appropriate language model
+* local model availability 
+
+### Status
+
+🟡 **IMPLEMENTED — MODEL/RUNTIME VERIFICATION REQUIRED**
+
+The implementation exists, but a clean runtime cannot be claimed until the required Vosk model/setup is verified.
+
+---
+
+# 9. Automatic Language Detection
+
+The application supports automatic source-language detection.
+
+```text
+Audio
+ ↓
+LanguageDetector
+ ↓
+SpeechBrain / ECAPA-TDNN
+ ↓
+Language + Confidence
+ ↓
+Validation
+ ↓
+Language Normalization
+ ↓
+CaptionOverlay
+ ↓
+STT Language Configuration
+```
+
+The implementation applies safeguards including:
+
+* minimum audio duration
+* detection cooldown
+* confidence threshold
+* supported-language filtering 
+
+### Status
+
+🟡 **IMPLEMENTED — RUNTIME MODEL/SETUP VERIFICATION REQUIRED**
+
+---
+
+# 10. Manual Language Selection
+
+Automatic detection is not the only source-language mechanism.
+
+The user can explicitly select the source language.
+
+This is important when:
+
+* automatic detection is unnecessary
+* the user already knows the spoken language
+* automatic detection is unreliable
+* the environment is unsuitable for automatic identification 
+
+### Status
+
+✅ **IMPLEMENTED**
+
+---
+
+# 11. Original Caption Pipeline
+
+The recognized transcript is the base data from which other features operate.
+
+```text
+Speech
+ ↓
+Original Transcript
+ ├──→ Display
+ ├──→ Translation
+ ├──→ Simplification
+ └──→ ISL
+```
+
+This separation ensures that transformed text remains conceptually distinct from the original speech-recognition result. 
+
+---
+
+# 12. Translation
+
+The translation workflow is:
+
+```text
+Caption
+ ↓
+TranslationWorker
+ ↓
+┌───────────────┐
+│               │
+▼               ▼
+Online         Offline
+Reverie        IndicTrans2
+│               │
+└───────┬───────┘
+        ↓
+Translated Caption
+```
+
+Translation operates asynchronously so the GUI does not directly block while translation occurs. 
+
+---
+
+# 13. Online Translation
+
+```text
+Source Text
+    ↓
+TranslationWorker
+    ↓
+Reverie HTTP API
+    ↓
+Translated Text
+```
+
+The implementation handles:
+
+* API credentials
+* request construction
+* timeout
+* response parsing
+* errors 
+
+### Status
+
+✅ **IMPLEMENTED**
+
+---
+
+# 14. Offline Translation
+
+```text
+Source Text
+    ↓
+IndicTrans2
+    ↓
+Local Model
+    ↓
+Translated Text
+```
+
+For Indic-to-Indic translation:
+
+```text
+Source Indic
+    ↓
+English
+    ↓
+Target Indic
+```
+
+### Status
+
+🟡 **IMPLEMENTED — MODEL/TOOLKIT VERIFICATION REQUIRED** 
+
+---
+
+# 15. Target Language
+
+The target translation language is independent of the source language.
+
+Example:
+
+```text
+Source Language:
+English
+
+Target Language:
+Hindi
+```
+
+Processing:
+
+```text
+English Speech
+      ↓
+English Transcript
+      ↓
+Hindi Translation
+```
+
+This separation is important because:
+
+> **Source language identifies what was spoken; target language determines what the user wants as the translation output.**
+
+---
+
+# 16. Show Original + Translation
+
+The interface supports displaying the original caption along with its translation.
+
+Example:
+
+```text
+┌────────────────────────────────┐
+│ Original: Hello everyone       │
+│                                │
+│ Translation: नमस्ते सभी को     │
+└────────────────────────────────┘
+```
+
+### Status
+
+✅ **IMPLEMENTED**
+
+---
+
+# 17. Dual Translation
+
+The application supports two target translation outputs.
+
+Conceptually:
+
+```text
+                 Original
+                    │
+           ┌────────┴────────┐
+           ▼                 ▼
+     Translation 1      Translation 2
+           │                 │
+        Hindi             Kannada
+```
+
+This is implemented through two translation-worker instances. 
+
+### Status
+
+✅ **IMPLEMENTED**
+
+---
+
+# 18. Text Simplification
+
+The application can simplify recognized captions.
+
+Purpose:
+
+> Convert complex/difficult caption text into language that may be easier to understand.
+
+```text
+Original Caption
+      ↓
+Simplification Layer
+      ↓
+Simplified Caption
+```
+
+The simplification subsystem supports local NLP as well as external LLM-based paths. 
+
+---
+
+# 19. Local Simplification
+
+The local processing path uses NLP technologies including:
+
+* spaCy
+* NLTK
+* WordNet
+
+Conceptually:
+
+```text
+Caption
+   ↓
+Local NLP
+   ↓
+Lexical / Linguistic Processing
+   ↓
+Simplified Text
+```
+
+### Status
+
+✅ **IMPLEMENTED IN SOURCE**
+
+---
+
+# 20. LLM-Based Simplification
+
+The application also includes online AI paths using:
+
+* Groq
+* Gemini
+
+Conceptually:
+
+```text
+Caption
+   ↓
+Groq / Gemini
+   ↓
+Simplified Text
+```
+
+These paths require their relevant external-service configuration.
+
+### Status
+
+✅ **IMPLEMENTED IN SOURCE**
+
+---
+
+# 21. Simplification Timing
+
+The application does not necessarily simplify every transient partial caption.
+
+It maintains concepts such as:
+
+* pending text
+* simplification timer
+* simplification state
+
+This allows processing to wait until text has become sufficiently stable rather than repeatedly processing rapidly changing partial results. 
+
+### Engineering benefit
+
+This reduces unnecessary processing and helps maintain a more stable user experience.
+
+---
+
+# 22. Speech/Text → Indian Sign Language
+
+This is the first sign-language direction.
+
+```text
+Speech
+  ↓
+STT
+  ↓
+Text
+  ↓
+ISL Converter
+  ↓
+Phrase Match?
+  ├── Yes → Phrase GIF
+  └── No
+       ↓
+    Word Match?
+       ├── Yes → Word GIF
+       └── No
+            ↓
+        Letter Images
+```
+
+The lookup strategy prioritizes richer visual representations before falling back to individual letters. 
+
+### Status
+
+✅ **IMPLEMENTED IN SOURCE**
+
+---
+
+# 23. ISL Phrase Matching
+
+When a phrase-level asset exists, the system can display the phrase directly.
+
+Conceptually:
+
+```text
+"I love you"
+      ↓
+Phrase asset?
+      ↓
+Yes
+      ↓
+Phrase GIF
+```
+
+This avoids unnecessarily spelling a complete phrase letter by letter.
+
+### Status
+
+✅ **IMPLEMENTED**
+
+---
+
+# 24. ISL Word Matching
+
+If a full phrase is unavailable, the implementation can operate at word level.
+
+```text
+"thank you"
+     ↓
+thank asset
+     ↓
+you asset
+```
+
+### Status
+
+✅ **IMPLEMENTED**
+
+---
+
+# 25. ISL Letter Fallback
+
+When a direct word-level asset is unavailable:
+
+```text
+"hello"
+  ↓
+h
+e
+l
+l
+o
+  ↓
+Letter sign images
+```
+
+This provides an additional fallback rather than failing to represent the word.
+
+### Status
+
+✅ **IMPLEMENTED**
+
+---
+
+# 26. Webcam Sign → Text
+
+The second sign-language direction is independent of the speech pipeline.
+
+```text
+Webcam
+  ↓
+OpenCV
+  ↓
+MediaPipe Hands
+  ↓
+Hand Landmarks
+  ↓
+Feature Extraction
+  ↓
+ML Classifier
+  ↓
+Prediction
+  ↓
+Stabilization
+  ↓
+Text
+```
+
+The implementation is primarily associated with:
+
+```text
+caption_app/sign_language.py
+```
+
+and components such as:
+
+```text
+SignLanguageRecognizer
+SignLanguageWorker
+```
+
+
+
+---
+
+# 27. Sign Prediction Stabilization
+
+Camera-based ML predictions can fluctuate between frames.
+
+The implementation therefore includes prediction-stabilization logic.
+
+Conceptually:
+
+```text
+Frame 1 → A
+Frame 2 → A
+Frame 3 → B
+Frame 4 → A
+Frame 5 → A
+Frame 6 → A
+       ↓
+Stable A
+```
+
+The purpose is to prevent isolated incorrect predictions from producing unstable visible text.
+
+### Status
+
+✅ **Pipeline implemented**
+
+---
+
+# 28. Sign Recognition Model Dependency
+
+The implementation expects a trained sign-recognition inference model.
+
+### What exists
+
+✅ Webcam processing
+✅ OpenCV
+✅ MediaPipe
+✅ Landmark extraction
+✅ Feature processing
+✅ ML classifier integration
+✅ Prediction stabilization
+
+### What is missing from the supplied archive
+
+🔴 **Required trained model artifact**
+
+Therefore:
+
+> **Sign recognition is integrated in the software architecture but cannot be considered fully reproducible from the supplied source archive until the trained model is located, supplied, or verified as bundled in the final executable.**
+
+This is the most concrete unresolved feature dependency currently identified. 
+
+---
+
+# 29. Online STT Failure Handling
+
+The application contains a reliability path for online speech recognition.
+
+```text
+Online STT
+    ↓
+Connection / Response Monitoring
+    ↓
+Failure / Timeout
+    ↓
+Fallback Logic
+    ↓
+Stop Online Worker
+    ↓
+Start Vosk
+    ↓
+Continue Captions
+```
+
+The implementation includes:
+
+* network checking
+* response watchdog
+* automatic offline fallback
+* retry/recovery 
+
+### Status
+
+✅ **IMPLEMENTED IN SOURCE**
+
+---
+
+# 30. Offline → Online Recovery
+
+The reverse recovery path is:
+
+```text
+Offline Vosk
+     ↓
+Network Monitoring
+     ↓
+Connectivity Restored
+     ↓
+Online Retry
+     ↓
+Reverie Reconnection
+     ↓
+Offline Worker Shutdown
+     ↓
+Online Captions
+```
+
+The application distinguishes automatic fallback behavior from a user-forced offline mode.
+
+### Status
+
+✅ **IMPLEMENTED IN SOURCE**
+
+---
+
+# 31. Worker Lifecycle
+
+The major background workers are designed to have explicit lifecycle management.
+
+Conceptually:
+
+```text
+Create
+  ↓
+Configure
+  ↓
+Start
+  ↓
+Process
+  ↓
+Emit results/status
+  ↓
+Stop
+  ↓
+Cleanup
+```
+
+This is important when switching:
+
+* online ↔ offline
+* language configurations
+* translation modes
+* recording sessions
+
+The project documentation identifies worker lifecycle as a responsibility of the central application orchestration layer. 
+
+---
+
+# 32. Caption State
+
+The main captioning workflow maintains state around:
+
+* current recognized text
+* partial/final output
+* source language
+* recording state
+* processing mode
+* translation state
+* simplification state
+* accessibility output state
+
+This allows the application to coordinate several optional processing stages without treating each result as an unrelated standalone operation.
+
+---
+
+# 33. Accessibility Feature Independence
+
+Users do not have to enable every feature.
+
+Examples:
+
+### Basic captioning
+
+```text
+Audio
+ ↓
+STT
+ ↓
+Caption
+```
+
+### Caption + translation
+
+```text
+Audio
+ ↓
+STT
+ ↓
+Translation
+ ↓
+Caption
+```
+
+### Caption + simplification
+
+```text
+Audio
+ ↓
+STT
+ ↓
+Simplification
+ ↓
+Caption
+```
+
+### Caption + ISL
+
+```text
+Audio
+ ↓
+STT
+ ↓
+ISL
+```
+
+### Sign recognition
+
+```text
+Webcam
+ ↓
+Sign Recognition
+ ↓
+Text
+```
+
+This modularity is central to the product's design.
+
+---
+
+# 34. User Interface Customization
+
+The desktop application includes UI controls for:
+
+* caption appearance
+* size/zoom
+* opacity
+* settings
+* start/stop
+* clear/copy
+* source/language configuration
+* translation configuration
+
+These are part of the accessibility-focused user experience. 
+
+### Status
+
+✅ **IMPLEMENTED**
+
+---
+
+# 35. Feature-Level Implementation Audit
+
+| Feature                      | Current State  | Remaining                      |
+| ---------------------------- | -------------- | ------------------------------ |
+| PyQt5 desktop UI             | ✅ Implemented  | Final runtime verification     |
+| Caption overlay              | ✅ Implemented  | Final UX verification          |
+| Microphone capture           | ✅ Implemented  | Hardware verification          |
+| System-audio capture         | ✅ Implemented  | Windows runtime verification   |
+| Combined audio               | ✅ Implemented  | Runtime verification           |
+| Online Reverie STT           | ✅ Implemented  | API/runtime verification       |
+| Partial/final STT            | ✅ Implemented  | Runtime verification           |
+| Offline Vosk STT             | 🟡 Implemented | Model/runtime verification     |
+| Manual language selection    | ✅ Implemented  | Final verification             |
+| Automatic language detection | 🟡 Implemented | Model/runtime verification     |
+| Online translation           | ✅ Implemented  | API verification               |
+| Offline IndicTrans2          | 🟡 Implemented | Toolkit/model verification     |
+| Dual translation             | ✅ Implemented  | Runtime verification           |
+| Text simplification          | ✅ Implemented  | API/local runtime verification |
+| Speech/text → ISL            | ✅ Implemented  | Asset/runtime verification     |
+| Phrase/word/letter fallback  | ✅ Implemented  | Runtime verification           |
+| Webcam sign pipeline         | 🟡 Integrated  | Trained model required         |
+| Network watchdog             | ✅ Implemented  | Failure-path testing           |
+| Online → offline fallback    | ✅ Implemented  | Runtime testing                |
+| Offline → online recovery    | ✅ Implemented  | Runtime testing                |
+| UI customization             | ✅ Implemented  | Final UX verification          |
+
+This reflects the implementation status documented across the current feature audit. 
+
+---
+
+# 36. What Is Already Done
+
+The current codebase already contains substantial implementation for:
+
+### ✅ Desktop software
+
+* PyQt5 interface
+* application lifecycle
+* caption overlay
+* settings
+
+### ✅ Audio
+
+* microphone
+* Windows system audio
+* combined audio
+* normalization/resampling
+
+### ✅ Speech
+
+* online Reverie STT
+* WebSocket streaming
+* offline Vosk
+* partial/final recognition
+* VAD
+
+### ✅ Language
+
+* automatic language detection
+* language normalization
+* manual language selection
+
+### ✅ Translation
+
+* online Reverie
+* offline IndicTrans2
+* dual translation
+* source/target language handling
+
+### ✅ Simplification
+
+* local NLP
+* WordNet
+* spaCy/NLTK
+* Groq
+* Gemini
+* hybrid processing
+
+### ✅ Sign Language
+
+* text/speech → ISL
+* phrase matching
+* word matching
+* letter fallback
+* webcam recognition pipeline
+
+### ✅ Reliability
+
+* network monitoring
+* STT watchdog
+* offline fallback
+* online recovery
+
+---
+
+# 37. What Still Needs Implementation / Finalization
+
+The project is not supposed to gain a large number of new product features.
+
+The remaining work is primarily **finalization of existing capabilities**.
+
+## Critical
+
+### 1. Resolve the trained sign-recognition model
+
+This is the primary concrete missing artifact.
+
+### 2. Verify the final `.exe`
+
+The executable needs to be tested against the current source implementation.
+
+### 3. Verify local model setup
+
+Especially:
+
+* Vosk
+* SpeechBrain
+* IndicTrans2
+
+---
+
+## Important
+
+### 4. Reconcile dependencies
+
+Ensure a clean installation obtains all requirements needed by the actual enabled features.
+
+### 5. Verify failure/recovery flows
+
+Test:
+
+* online STT failure
+* timeout
+* fallback
+* recovery
+* worker shutdown/restart
+
+### 6. Verify the major user workflows
+
+Test on the intended Windows environment.
+
+---
+
+## Nice to Have
+
+* more end-to-end automated tests
+* better structured logging
+* modularization of the central `CaptionOverlay`
+* further repository cleanup
+
+These should not delay the project's use as a portfolio project.
+
+---
+
+# 38. What We Are NOT Implementing
+
+We are **not** turning this application into a different type of product.
+
+Do not add unrelated:
+
+* Node.js backend
+* Express server
+* PostgreSQL
+* Redis/BullMQ
+* microservices
+* Kubernetes
+* unrelated AI chatbot
+* additional AI models
+
+The current architecture already demonstrates enough engineering depth.
+
+Remaining development should strengthen:
+
+> **reliability + reproducibility + maintainability + real-time software engineering**
+
+rather than technology count.
+
+---
+
+# 39. Target 100%-Complete Feature Set
+
+The final completed version should contain:
+
+```text
+Desktop UI
+   +
+Microphone Capture
+   +
+System-Audio Capture
+   +
+Online STT
+   +
+Offline Vosk STT
+   +
+Language Detection
+   +
+Translation
+   +
+Simplification
+   +
+Speech/Text → ISL
+   +
+Sign → Text
+   +
+Online/Offline Recovery
+   +
+Verified Models
+   +
+Verified .exe
+   +
+Reproducible Installation
+```
+
+The important distinction is:
+
+> **This is the target final state. It must not be represented as currently completed until each unresolved item has actually been implemented/verified.**
+
+---
+
+# 40. Feature Definition of Done
+
+A feature is considered truly complete only when:
+
+```text
+Implementation
+      ↓
+Dependencies Available
+      ↓
+Required Models Available
+      ↓
+Runtime Test
+      ↓
+Failure Cases Tested
+      ↓
+Integration Verified
+      ↓
+Documentation Updated
+```
+
+For example, for sign recognition:
+
+```text
+Code exists
+      +
+Model exists
+      +
+Model loads
+      +
+Camera works
+      +
+Prediction works
+      +
+UI receives result
+      +
+Failure cases handled
+      ↓
+SIGN RECOGNITION COMPLETE
+```
+
+---
+
+# 41. Guidance for Future Implementation
+
+When implementing any remaining feature or fixing an existing one:
+
+### Step 1
+
+Read the current relevant module.
+
+### Step 2
+
+Identify the existing worker/state/interface.
+
+### Step 3
+
+Avoid duplicating functionality.
+
+### Step 4
+
+Implement within the current architecture.
+
+### Step 5
+
+Verify the feature independently.
+
+### Step 6
+
+Verify integration with the main UI.
+
+### Step 7
+
+Test failure/cleanup behavior.
+
+### Step 8
+
+Update the implementation-status table.
+
+### Step 9
+
+Update the README if the user-visible behavior changes.
+
+---
+
+# 42. Part 5 — Final Summary
+
+### Core application
+
+**PyQt5 desktop accessibility application**
+
+### Main input
+
+**Microphone + Windows system audio**
+
+### Speech
+
+**Online Reverie + Offline Vosk**
+
+### Language
+
+**Manual selection + SpeechBrain automatic detection**
+
+### Translation
+
+**Reverie + IndicTrans2**
+
+### Simplification
+
+**Local NLP + Groq/Gemini**
+
+### Sign language
+
+**Speech/Text → ISL + Webcam Sign → Text**
+
+### Engineering
+
+**QThreads + signals/slots + queues + WebSockets + API integration + failure recovery**
+
+### Current implementation
+
+**Substantially complete**
+
+### Main unresolved item
+
+**Trained sign-recognition model**
+
+### Main finalization work
+
+**Model verification + dependency reproducibility + `.exe` verification + runtime testing**
+
+### Target final product
+
+> **A verified, reproducible, real-time assistive communication desktop application that demonstrates strong software engineering and practical AI/ML integration.**

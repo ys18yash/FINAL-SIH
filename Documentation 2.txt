@@ -1,0 +1,1023 @@
+# PART 2 — TECHNOLOGY STACK, DEPENDENCIES & TECHNOLOGY ROLES
+
+## Accessibility Platform
+
+### Real-Time Assistive Communication System
+
+**Final Master Project Documentation — Part 2**
+
+> **Purpose:** This document is the canonical technology reference. It explains what technologies belong to the project, where they are used, how they interact, which are required for the current implementation, and which dependencies/resources are still part of the remaining implementation/finalization work.
+
+---
+
+# 1. Technology Stack Overview
+
+The desktop application is primarily a:
+
+> **Python + PyQt5 real-time desktop application**
+
+with supporting technologies for:
+
+* desktop UI
+* audio capture
+* real-time communication
+* speech recognition
+* language detection
+* translation
+* NLP
+* LLM integration
+* computer vision
+* machine learning
+* packaging
+* Windows integration
+
+The currently documented stack is: 
+
+```text
+Python
+│
+├── PyQt5
+│   └── Desktop UI / QThreads / Signals / Slots
+│
+├── Audio
+│   ├── sounddevice
+│   ├── PyAudioWPatch
+│   ├── Windows WASAPI
+│   ├── NumPy
+│   └── SciPy
+│
+├── Speech
+│   ├── Reverie
+│   ├── WebSockets
+│   └── Vosk
+│
+├── Language Detection
+│   └── SpeechBrain / ECAPA-TDNN
+│
+├── Translation
+│   ├── Reverie
+│   ├── IndicTrans2
+│   ├── PyTorch
+│   ├── Transformers
+│   └── IndicTransToolkit
+│
+├── Text Simplification
+│   ├── NLTK
+│   ├── WordNet
+│   ├── spaCy
+│   ├── Groq
+│   └── Gemini
+│
+├── Sign Recognition
+│   ├── OpenCV
+│   ├── MediaPipe
+│   ├── NumPy
+│   └── ML model
+│
+└── Distribution
+    ├── PyInstaller
+    ├── Windows
+    └── GitHub Actions
+```
+
+---
+
+# 2. Core Programming Language — Python
+
+## Role
+
+Python is the primary implementation language for the desktop application.
+
+It is used for:
+
+* application startup
+* UI/application logic
+* worker threads
+* audio processing
+* speech recognition
+* language detection
+* translation
+* simplification
+* computer vision
+* model inference
+* API communication
+* configuration 
+
+## Main locations
+
+```text
+main.py
+caption_app/*.py
+```
+
+---
+
+# 3. Desktop UI — PyQt5
+
+## Role
+
+PyQt5 is the desktop application's GUI framework.
+
+It provides:
+
+* windows
+* controls
+* dialogs
+* timers
+* event handling
+* signals/slots
+* QThreads
+* image/GIF display 
+
+The main application class is:
+
+```text
+CaptionOverlay(QMainWindow)
+```
+
+located in:
+
+```text
+caption_app/main_window.py
+```
+
+## Architectural role
+
+PyQt5 is more than a rendering framework in this project.
+
+It also provides the application's event/concurrency mechanism through:
+
+* `QThread`
+* signals
+* slots
+* timers 
+
+---
+
+# 4. Concurrency — QThread, Signals & Slots
+
+The application uses `QThread` to keep long-running work away from the GUI thread.
+
+Major worker areas include:
+
+* audio capture
+* online STT
+* offline STT
+* language detection
+* translation
+* sign recognition 
+
+The general pattern is:
+
+```text
+GUI Thread
+    │
+    ├── Starts/configures worker
+    └── Continues event loop
+             │
+             ▼
+        Worker Thread
+             │
+          Processing
+             │
+             ▼
+           Signal
+             │
+             ▼
+         GUI Thread
+```
+
+Signals communicate:
+
+* transcription
+* translation
+* errors
+* worker status
+* sign predictions
+* camera frames
+* language detection results 
+
+### Why this matters
+
+The UI remains responsive while continuous processing happens in the background.
+
+---
+
+# 5. Audio Processing Stack
+
+## `sounddevice`
+
+Used primarily for microphone/audio-device capture.
+
+Main module:
+
+```text
+caption_app/audio.py
+```
+
+Flow:
+
+```text
+Microphone
+   ↓
+sounddevice
+   ↓
+AudioCapture
+   ↓
+STT
+```
+
+## PyAudioWPatch
+
+Used for Windows system-audio capture.
+
+## Windows WASAPI
+
+WASAPI loopback allows the application to capture audio being rendered by Windows, including:
+
+* browser audio
+* videos
+* meetings
+* desktop applications
+* other system-generated audio 
+
+## NumPy
+
+Used for numerical/audio processing, including:
+
+* audio arrays
+* feature vectors
+* hand-landmark data
+* numerical transformations. 
+
+## SciPy
+
+Used in the audio-processing pipeline for operations such as resampling. 
+
+---
+
+# 6. Online Speech Recognition — Reverie
+
+## Role
+
+Reverie provides the application's online streaming speech-to-text service.
+
+## Communication mechanism
+
+```text
+WebSocket
+```
+
+## Flow
+
+```text
+Audio
+ ↓
+STTWorker
+ ↓
+WebSocket
+ ↓
+Reverie
+ ↓
+Transcript
+```
+
+The online path requires:
+
+* network connectivity
+* valid API configuration. 
+
+---
+
+# 7. WebSockets
+
+WebSockets are used for the online STT stream.
+
+Instead of creating an independent request for every small audio chunk, the application maintains a persistent connection that supports:
+
+* continuous audio upload
+* continuous transcription responses
+* low-latency processing 
+
+The online STT architecture therefore combines:
+
+```text
+QThread
++
+asyncio
++
+websockets
++
+bounded audio queue
+```
+
+---
+
+# 8. Offline Speech Recognition — Vosk
+
+## Role
+
+Vosk provides the local/offline speech-recognition path.
+
+Main implementation:
+
+```text
+caption_app/stt_workers.py
+```
+
+Main worker:
+
+```text
+VoskOfflineWorker
+```
+
+Flow:
+
+```text
+Audio
+ ↓
+VoskOfflineWorker
+ ↓
+Vosk Model
+ ↓
+Text
+```
+
+The repository contains model-management/download logic, but the full model files are not bundled with the application source. 
+
+### Current status
+
+**Implementation:** ✅ Present
+
+**Model/runtime reproducibility:** 🟡 Requires verification
+
+This distinction must remain in the documentation.
+
+---
+
+# 9. Voice Activity Detection
+
+The offline STT path includes voice-activity processing.
+
+The implementation supports:
+
+* WebRTC VAD
+* energy-based fallback
+
+Its purpose is to distinguish speech from non-speech/silence and support practical streaming recognition.
+
+---
+
+# 10. Automatic Language Detection — SpeechBrain
+
+## Role
+
+SpeechBrain is used for audio-based language identification.
+
+The implementation uses an:
+
+> **ECAPA-TDNN-based language-identification model**
+
+The flow is:
+
+```text
+Audio
+ ↓
+SpeechBrain
+ ↓
+ECAPA-TDNN
+ ↓
+Language + Confidence
+```
+
+The detector runs independently from the UI and STT workers.
+
+### Current status
+
+**Implementation:** ✅ Present
+
+**Runtime model/dependency verification:** 🟡 Remaining
+
+---
+
+# 11. Online Translation — Reverie
+
+The application also uses Reverie for online translation.
+
+This is separate from the online STT protocol.
+
+### STT
+
+```text
+WebSocket
+```
+
+### Translation
+
+```text
+HTTP/API request
+```
+
+The translation worker sends text rather than audio.
+
+Flow:
+
+```text
+Transcript
+ ↓
+TranslationWorker
+ ↓
+Reverie API
+ ↓
+Translated Text
+```
+
+---
+
+# 12. Offline Translation — IndicTrans2
+
+The offline translation path uses:
+
+* IndicTrans2
+* PyTorch
+* Transformers
+* IndicTransToolkit
+
+The implementation supports:
+
+```text
+English → Indic
+Indic → English
+```
+
+For Indic-to-Indic translation, the implementation can use English as a pivot:
+
+```text
+Source Indic
+     ↓
+English
+     ↓
+Target Indic
+```
+
+---
+
+# 13. PyTorch
+
+PyTorch is part of the local IndicTrans2 inference stack.
+
+Its role is model execution and tensor-based inference.
+
+The desktop application performs inference; it is not using these models for training.
+
+---
+
+# 14. Transformers
+
+Transformers provides the tokenizer/model interfaces used by the IndicTrans2 implementation.
+
+Conceptually:
+
+```text
+Text
+ ↓
+Tokenizer
+ ↓
+Transformer Model
+ ↓
+Generated Tokens
+ ↓
+Decoded Translation
+```
+
+---
+
+# 15. IndicTransToolkit
+
+IndicTransToolkit provides preprocessing/postprocessing functionality around the IndicTrans2 models.
+
+The project uses it as part of the offline translation environment.
+
+### Important finalization requirement
+
+The toolkit and the required model resources must be explicitly documented/reproducible in the final setup.
+
+The presence of translation code alone is not sufficient to guarantee a clean-machine offline translation setup.
+
+---
+
+# 16. Text Simplification Stack
+
+The project contains multiple simplification approaches in:
+
+```text
+caption_app/simplification.py
+```
+
+The documented implementations include:
+
+* `SmartSimplifier`
+* `LightSimplifier`
+* `GroqSimplifier`
+* `GeminiSimplifier`
+* `HybridSimplifier` 
+
+---
+
+# 17. Local NLP — spaCy, NLTK, WordNet
+
+The local simplification path uses NLP tooling including:
+
+### spaCy
+
+For linguistic processing.
+
+### NLTK
+
+For NLP utilities.
+
+### WordNet
+
+For lexical relationships/candidate alternatives in local simplification.
+
+Conceptually:
+
+```text
+Complex Caption
+      ↓
+Local NLP
+      ↓
+Lexical / linguistic processing
+      ↓
+Simplified Caption
+```
+
+---
+
+# 18. Online AI — Groq
+
+Groq provides an online LLM-based simplification/AI-processing path.
+
+Conceptually:
+
+```text
+Caption
+ ↓
+Groq API
+ ↓
+Simplified / processed text
+```
+
+It depends on network access and appropriate configuration.
+
+---
+
+# 19. Online AI — Gemini
+
+Gemini is another external LLM-based processing option used within the project's simplification/AI functionality.
+
+Conceptually:
+
+```text
+Caption
+ ↓
+Gemini
+ ↓
+Simplified / AI-processed text
+```
+
+---
+
+# 20. Computer Vision — OpenCV
+
+OpenCV is primarily used for the webcam/sign-recognition workflow.
+
+Its role includes:
+
+* camera access
+* video-frame capture
+* frame processing
+
+Flow:
+
+```text
+Webcam
+ ↓
+OpenCV
+ ↓
+Frame
+ ↓
+MediaPipe
+```
+
+---
+
+# 21. Hand Tracking — MediaPipe
+
+MediaPipe is used for hand landmark detection.
+
+The sign-recognition pipeline is:
+
+```text
+Camera Frame
+ ↓
+MediaPipe Hands
+ ↓
+Hand Landmarks
+ ↓
+Feature Processing
+ ↓
+ML Classifier
+```
+
+This allows the application to work with structured hand geometry instead of directly classifying raw camera frames.
+
+---
+
+# 22. Sign Recognition Model
+
+The sign-recognition implementation expects a trained ML inference model.
+
+The current source implements the surrounding pipeline:
+
+```text
+Webcam
+ ↓
+OpenCV
+ ↓
+MediaPipe
+ ↓
+Landmarks
+ ↓
+Feature Vector
+ ↓
+ML Model
+ ↓
+Prediction
+```
+
+### Current status
+
+🟡 **Integration implemented**
+
+### Remaining
+
+The trained model artifact is not present in the supplied project archive.
+
+Therefore the model resource must be:
+
+* located and incorporated,
+* verified as bundled in the final executable,
+* or explicitly documented as a remaining dependency.
+
+The implementation audit identifies this as the clearest unresolved feature-level dependency. 
+
+---
+
+# 23. Indian Sign Language Assets
+
+The speech/text → ISL path uses local assets.
+
+Relevant directories include:
+
+```text
+sign-language-master/ISL_Gifs/
+sign-language-master/letters/
+```
+
+The application uses these resources for:
+
+* phrase-level visuals
+* word-level visuals
+* letter-level fallback
+
+This is an asset-driven accessibility feature rather than a generative sign-language model.
+
+---
+
+# 24. Packaging — PyInstaller
+
+The project contains Windows build infrastructure and PyInstaller-related scripts.
+
+Relevant files include:
+
+```text
+build.py
+build_exe.py
+build_simple.py
+build.bat
+pipeline.py
+```
+
+The purpose is to turn the Python application into a Windows executable.
+
+Conceptually:
+
+```text
+Source Code
++
+Dependencies
++
+Resources
++
+Models / Configuration
+        ↓
+    PyInstaller
+        ↓
+     Windows .exe
+```
+
+### Current status
+
+🟡 **Build infrastructure exists**
+
+### Remaining
+
+Verify that the final executable contains the current feature set and all required resources.
+
+---
+
+# 25. Windows Platform Dependency
+
+Windows is a meaningful platform dependency because the application uses:
+
+* Windows system-audio capture
+* WASAPI loopback
+* Windows device integration
+* Windows `.exe` packaging
+
+The application should therefore be treated primarily as a **Windows desktop application**.
+
+---
+
+# 26. GitHub Actions
+
+The repository contains GitHub workflow configuration.
+
+Its role is development/build automation.
+
+The existence of workflows does **not** establish that the project has a production-grade deployment pipeline.
+
+Therefore the accurate description is:
+
+> **GitHub Actions are part of the repository's automation infrastructure.**
+
+---
+
+# 27. Web / Frontend Technologies
+
+The broader project includes an introduction website, which is part of your contribution.
+
+The final project documentation should list the website's **actual technologies only after they are confirmed from its source files**.
+
+For the desktop application itself, the relevant web-development concepts are:
+
+* frontend/UI development
+* REST API consumption
+* WebSocket communication
+* asynchronous client-side processing
+* external-service integration
+
+The desktop application itself should not be described as having a conventional backend/frontend/database architecture. 
+
+---
+
+# 28. Complete Technology Map
+
+| Area                 | Technology             | Role                      | Current State           |
+| -------------------- | ---------------------- | ------------------------- | ----------------------- |
+| Language             | Python                 | Core implementation       | ✅                       |
+| Desktop UI           | PyQt5                  | UI/event system           | ✅                       |
+| Concurrency          | QThread                | Background workers        | ✅                       |
+| Communication        | Qt Signals/Slots       | Worker ↔ UI communication | ✅                       |
+| Microphone           | sounddevice            | Audio capture             | ✅                       |
+| System audio         | PyAudioWPatch          | Windows loopback          | ✅                       |
+| System audio         | WASAPI                 | Windows audio interface   | ✅                       |
+| Numerical processing | NumPy                  | Audio/features            | ✅                       |
+| Audio processing     | SciPy                  | Resampling/processing     | ✅                       |
+| Online STT           | Reverie                | Streaming recognition     | ✅                       |
+| Transport            | WebSockets             | STT streaming             | ✅                       |
+| Offline STT          | Vosk                   | Local recognition         | 🟡 Model verification   |
+| VAD                  | WebRTC VAD             | Speech detection          | ✅                       |
+| Language detection   | SpeechBrain            | Audio language ID         | 🟡 Runtime verification |
+| Translation          | Reverie                | Online translation        | ✅                       |
+| Translation          | IndicTrans2            | Offline translation       | 🟡 Setup verification   |
+| ML runtime           | PyTorch                | Local inference           | ✅                       |
+| NLP model API        | Transformers           | Translation models        | ✅                       |
+| Translation tooling  | IndicTransToolkit      | IndicTrans preprocessing  | 🟡 Setup verification   |
+| NLP                  | spaCy                  | Simplification            | ✅                       |
+| NLP                  | NLTK                   | Simplification            | ✅                       |
+| Lexical resource     | WordNet                | Simplification            | ✅                       |
+| LLM                  | Groq                   | Online AI                 | ✅                       |
+| LLM                  | Gemini                 | Online AI                 | ✅                       |
+| Computer vision      | OpenCV                 | Webcam processing         | ✅                       |
+| Hand tracking        | MediaPipe              | Hand landmarks            | ✅                       |
+| ML classifier        | Project-trained model  | Sign recognition          | 🟡 Model unresolved     |
+| ISL                  | Local GIF/image assets | Sign visualization        | ✅                       |
+| Packaging            | PyInstaller            | Windows executable        | 🟡 Final verification   |
+| Automation           | GitHub Actions         | CI/build workflows        | 🟡 Verification         |
+
+---
+
+# 29. Online vs Local Technology Split
+
+The system intentionally combines external and local processing.
+
+| Capability         | Online Path   | Local Path              |
+| ------------------ | ------------- | ----------------------- |
+| Speech recognition | Reverie       | Vosk                    |
+| Translation        | Reverie       | IndicTrans2             |
+| Simplification     | Groq / Gemini | spaCy / NLTK / WordNet  |
+| Language detection | —             | SpeechBrain             |
+| Sign recognition   | —             | OpenCV + MediaPipe + ML |
+| ISL display        | —             | Local assets            |
+| UI                 | —             | PyQt5                   |
+| Audio input        | —             | Windows/local devices   |
+
+This hybrid architecture supports both external-service capabilities and local processing.
+
+---
+
+# 30. Dependency Categories
+
+The dependencies should be understood in four categories.
+
+## A. Core Runtime Dependencies
+
+Required for the desktop application itself:
+
+* Python
+* PyQt5
+* audio libraries
+* core numerical libraries
+
+## B. Feature Dependencies
+
+Required only when corresponding features are used:
+
+* Vosk
+* SpeechBrain
+* IndicTrans2 stack
+* OpenCV
+* MediaPipe
+* simplification libraries
+
+## C. External Service Dependencies
+
+Required for online functionality:
+
+* Reverie
+* Groq
+* Gemini
+* network connectivity
+
+## D. Model/Resource Dependencies
+
+Required for specific local AI features:
+
+* Vosk models
+* SpeechBrain model resources
+* IndicTrans2 weights
+* trained sign-recognition model
+* ISL visual assets
+
+This distinction is important when setting up the project on another machine.
+
+---
+
+# 31. Technologies That Should Not Be Added
+
+The final version should **not** introduce unrelated technologies merely for resume keywords.
+
+Do not add:
+
+* Node.js
+* Express.js
+* PostgreSQL
+* MongoDB
+* Redis
+* BullMQ
+* Spring Boot
+* microservices
+* Kubernetes
+* unrelated cloud infrastructure
+
+Those technologies are part of the evidence provided by your other portfolio projects, not this desktop application's architecture.
+
+This project should remain technically differentiated through:
+
+> **real-time processing + concurrency + APIs + device integration + AI/ML**
+
+---
+
+# 32. Current Technology Status
+
+### ✅ Already implemented
+
+* Python/PyQt5
+* audio capture
+* Reverie WebSocket STT
+* Vosk implementation
+* translation implementations
+* NLP/LLM simplification
+* OpenCV/MediaPipe sign pipeline
+* ISL assets/display
+* worker/concurrency architecture
+* packaging infrastructure
+
+### 🟡 Requires finalization
+
+* Vosk model setup verification
+* SpeechBrain model verification
+* IndicTransToolkit/model setup
+* sign-recognition model
+* final PyInstaller `.exe`
+* complete dependency reproducibility
+* final CI/build verification
+
+---
+
+# 33. Technology-Related Definition of Done
+
+The technology layer will be considered final when:
+
+```text
+☐ All required Python dependencies are reproducible
+☐ All required model resources are identified
+☐ Vosk setup works
+☐ SpeechBrain setup works
+☐ IndicTrans2 + Toolkit setup works
+☐ Sign-recognition model is resolved
+☐ Online API configuration is documented
+☐ Windows audio dependencies work
+☐ Final .exe packages required resources
+☐ Build process is documented
+☐ Clean-machine installation is verified
+```
+
+---
+
+# 34. Guidance for Future Implementation
+
+When implementing remaining work, a future developer/AI should:
+
+1. Check the existing module and dependency structure first.
+2. Reuse current workers/interfaces instead of creating parallel architectures.
+3. Keep expensive work outside the GUI thread.
+4. Preserve the online/offline separation.
+5. Keep external services configurable.
+6. Keep model resources explicit and reproducible.
+7. Do not add unrelated frameworks.
+8. Update this technology/status documentation when dependencies or architecture change.
+
+---
+
+# PART 2 — Final Technology Summary
+
+### Core
+
+**Python, PyQt5, QThread, Signals/Slots**
+
+### Audio
+
+**sounddevice, PyAudioWPatch, WASAPI, NumPy, SciPy**
+
+### Speech
+
+**Reverie, WebSockets, Vosk, WebRTC VAD**
+
+### Language
+
+**SpeechBrain, ECAPA-TDNN**
+
+### Translation
+
+**Reverie, IndicTrans2, PyTorch, Transformers, IndicTransToolkit**
+
+### NLP / AI
+
+**spaCy, NLTK, WordNet, Groq, Gemini**
+
+### Computer Vision
+
+**OpenCV, MediaPipe, ML classifier**
+
+### Accessibility
+
+**ISL GIFs, letter assets**
+
+### Distribution
+
+**PyInstaller, Windows, GitHub Actions**
+
+### Engineering focus
+
+**Real-time systems, asynchronous processing, multithreading, queues, REST/WebSocket integration, local/cloud AI, device integration, fault recovery**
+
+### Current technology gap
+
+**Model/dependency reproducibility and final executable verification**
+
+### Target final state
+
+**A reproducible, verified technology stack with all required runtime/model resources documented and packaged appropriately.**

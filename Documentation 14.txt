@@ -1,0 +1,1492 @@
+# PART 14 — CODE-LEVEL REFERENCE: FILES, CLASSES, RESPONSIBILITIES & INTERVIEW DEPTH
+
+## Accessibility Platform
+
+### Real-Time Assistive Communication System
+
+**Final Master Project Documentation — Part 14**
+
+> **Purpose:** This document is the code-level map of the project. It connects the high-level architecture to the actual source files and principal classes/components. It is designed for both future implementation and technical interview preparation.
+>
+> **Important:** File/module responsibilities below are based on the supplied project documentation and codebase analysis. Exact function signatures should be re-read from the current source before making code changes; this document should not be used to invent APIs or method names that are not present in the code.
+
+---
+
+# 1. Codebase Hierarchy
+
+The active application follows:
+
+```text
+main.py
+   ↓
+caption_app/
+   │
+   ├── main_window.py
+   ├── audio.py
+   ├── stt_workers.py
+   ├── translation.py
+   ├── simplification.py
+   ├── sign_language.py
+   ├── isl_display.py
+   ├── config.py
+   ├── constants.py
+   └── dialogs.py
+```
+
+The project documentation identifies the root `caption_app/` package as the active core application and `main_window.py` as the main orchestration point. 
+
+---
+
+# 2. File Priority for Understanding the Project
+
+## Tier 1 — Critical
+
+```text
+main.py
+caption_app/main_window.py
+caption_app/audio.py
+caption_app/stt_workers.py
+```
+
+These files explain:
+
+* startup
+* UI
+* audio capture
+* concurrency
+* online STT
+* offline STT
+* language detection
+
+The project documentation explicitly identifies these as the most important files for understanding/interview preparation. 
+
+## Tier 2 — Major Feature Logic
+
+```text
+caption_app/translation.py
+caption_app/simplification.py
+caption_app/sign_language.py
+caption_app/isl_display.py
+```
+
+These contain the main downstream accessibility features. 
+
+## Tier 3 — Supporting Infrastructure
+
+```text
+caption_app/config.py
+caption_app/constants.py
+caption_app/dialogs.py
+build scripts
+tests
+.github/workflows/
+```
+
+These are important for configuration, model management, packaging and verification. 
+
+---
+
+# 3. `main.py`
+
+## Role
+
+`main.py` is the application's entry point.
+
+The startup flow is:
+
+```text
+main.py
+   ↓
+QApplication
+   ↓
+CaptionOverlay
+   ↓
+Qt Event Loop
+```
+
+The documented responsibilities include:
+
+* initializing the application
+* PyQt5 setup
+* application appearance
+* exception handling
+* creating `CaptionOverlay`
+* starting the event loop. 
+
+## Why it matters
+
+An interviewer can ask:
+
+> "How does your application start?"
+
+The answer should begin here and then move into `CaptionOverlay`.
+
+### Interview depth
+
+You should be able to explain:
+
+* why `QApplication` exists
+* why the Qt event loop is necessary
+* what happens before the main window appears
+* why the event loop must remain responsive
+
+---
+
+# 4. `caption_app/main_window.py`
+
+## Primary Component
+
+```text
+CaptionOverlay(QMainWindow)
+```
+
+This is the **central UI/orchestration component**.
+
+It connects:
+
+```text
+User Controls
+      │
+      ├── Audio
+      ├── STT
+      ├── Translation
+      ├── Simplification
+      ├── Sign Recognition
+      ├── ISL
+      ├── Network State
+      └── Worker Lifecycle
+```
+
+The source documentation identifies it as the single most important application file. 
+
+---
+
+# 5. `CaptionOverlay` — Responsibilities
+
+The central component handles the application-facing coordination of:
+
+### Input
+
+* audio source selection
+* source language
+* processing mode
+* webcam/sign features
+
+### Processing configuration
+
+* online/offline STT
+* target translation language
+* simplification
+* ISL/sign features
+
+### Output
+
+* captions
+* translations
+* simplified text
+* sign-related output
+
+### Runtime state
+
+* worker lifecycle
+* network behavior
+* feature state
+* UI state
+
+The desktop UI functions as the control surface for the processing pipeline. 
+
+---
+
+# 6. `CaptionOverlay` — Architectural Role
+
+The data path is approximately:
+
+```text
+                     CaptionOverlay
+                           │
+          ┌────────────────┼─────────────────┐
+          │                │                 │
+          ▼                ▼                 ▼
+        Audio             STT           Translation
+          │                │                 │
+          └────────────────┼─────────────────┘
+                           │
+                 ┌─────────┴──────────┐
+                 ▼                    ▼
+          Simplification          Sign / ISL
+```
+
+This makes `CaptionOverlay` the integration point rather than the implementation location for every underlying feature.
+
+---
+
+# 7. `CaptionOverlay` — Important Interview Questions
+
+### Basic
+
+**Q:** What is the responsibility of `CaptionOverlay`?
+
+**Answer:**
+
+> It is the main PyQt5 window and orchestration layer. It handles user interaction and coordinates the specialized workers for audio, STT, translation, simplification, sign recognition and ISL output.
+
+### Intermediate
+
+**Q:** Why not put all processing directly inside `CaptionOverlay`?
+
+**Answer:**
+
+> Because continuous or expensive operations such as audio capture, network communication and model inference should not block the GUI thread. Those workloads are delegated to workers, and results are returned using Qt signals.
+
+### Advanced
+
+**Q:** What is the maintainability risk of this architecture?
+
+**Answer:**
+
+> `CaptionOverlay` coordinates many subsystems, so it has relatively high coupling. A future refactor could introduce dedicated application/service controllers, but a complete rewrite is not necessary for the current project's scale.
+
+---
+
+# 8. `caption_app/audio.py`
+
+## Main Component
+
+```text
+AudioCapture
+```
+
+## Responsibility
+
+Handles audio acquisition.
+
+It supports:
+
+* microphone
+* Windows system audio
+* combined audio
+* audio normalization/resampling. 
+
+---
+
+# 9. `AudioCapture` Data Flow
+
+```text
+Microphone / System Audio
+          ↓
+      AudioCapture
+          ↓
+     Normalized Audio
+          ↓
+         STT
+```
+
+This abstraction is important because the STT layer does not need to care whether audio originated from a microphone or Windows loopback.
+
+---
+
+# 10. `AudioCapture` — Dependencies
+
+The audio layer uses technologies including:
+
+* `sounddevice`
+* `PyAudioWPatch`
+* Windows WASAPI
+* NumPy
+* SciPy
+
+The documentation identifies `sounddevice` as the microphone path and PyAudioWPatch/WASAPI as the system-audio path. 
+
+---
+
+# 11. `AudioCapture` — Interview Questions
+
+### Q: How does the application capture system audio?
+
+**Answer:**
+
+> It uses Windows loopback audio through WASAPI/PyAudioWPatch rather than recapturing the sound through the microphone.
+
+### Q: Why normalize/resample audio?
+
+**Answer:**
+
+> Audio devices can expose different sample rates and formats. Normalizing the stream provides a consistent representation to downstream speech-recognition processing.
+
+### Q: What happens if the device is unavailable?
+
+Expected discussion:
+
+> Device initialization needs to fail gracefully and report an error rather than crashing the main UI.
+
+---
+
+# 12. `caption_app/stt_workers.py`
+
+## Main Components
+
+```text
+STTWorker
+VoskOfflineWorker
+LanguageDetector
+```
+
+Responsibilities include:
+
+* online Reverie STT
+* offline Vosk STT
+* audio queues
+* WebSocket communication
+* language detection
+* partial/final results
+* worker status/errors. 
+
+This is one of the most important files in the entire project.
+
+---
+
+# 13. `STTWorker`
+
+## Responsibility
+
+Handles online Reverie streaming STT.
+
+Core flow:
+
+```text
+AudioCapture
+    ↓
+Audio Queue
+    ↓
+STTWorker
+    ↓
+Async WebSocket
+    ↓
+Reverie
+    ↓
+Transcription
+    ↓
+Qt Signal
+    ↓
+CaptionOverlay
+```
+
+The worker uses the combination of:
+
+```text
+QThread
++
+asyncio
++
+WebSockets
++
+bounded queue
+```
+
+to handle streaming. 
+
+---
+
+# 14. `STTWorker` Internal Model
+
+Conceptually:
+
+```text
+                  STTWorker
+                      │
+                asyncio loop
+                      │
+             ┌────────┴────────┐
+             │                 │
+             ▼                 ▼
+        Send Task         Receive Task
+             │                 │
+             ▼                 ▼
+        Audio Queue        WebSocket
+             │                 │
+             ▼                 ▼
+          Reverie         Transcription
+```
+
+This allows sending audio and receiving transcription results concurrently.
+
+---
+
+# 15. `STTWorker` Important Interview Questions
+
+### Q: Why use WebSockets rather than ordinary HTTP for STT?
+
+> Because STT is a continuous stream. WebSockets provide a persistent bidirectional connection suitable for continuously sending audio and receiving partial/final transcription results.
+
+### Q: Why use both QThread and asyncio?
+
+> QThread keeps the processing outside the Qt GUI thread, while asyncio manages the concurrent WebSocket send/receive operations inside the worker.
+
+### Q: Why use a bounded queue?
+
+> To prevent unbounded accumulation of audio when processing/network speed falls behind incoming data.
+
+---
+
+# 16. `VoskOfflineWorker`
+
+## Responsibility
+
+Handles local/offline speech recognition.
+
+```text
+Audio
+ ↓
+VoskOfflineWorker
+ ↓
+Vosk Model
+ ↓
+Partial / Final Text
+ ↓
+CaptionOverlay
+```
+
+The current implementation includes model resolution, loading, caching, VAD and partial/final results. 
+
+---
+
+# 17. Vosk — Important Interview Questions
+
+### Q: Why do you have both online and offline STT?
+
+> To provide a more resilient user experience. Online STT can provide the external streaming service, while Vosk provides a local path when connectivity is unavailable.
+
+### Q: What happens if the Vosk model is missing?
+
+> The application should identify the missing model through the model-management/runtime path rather than allowing the application to fail silently. Complete runtime verification of the model setup is still part of the remaining work.
+
+### Q: Is Vosk trained by the desktop application?
+
+> No. The desktop application performs inference using the local Vosk model.
+
+---
+
+# 18. `LanguageDetector`
+
+## Responsibility
+
+Provides automatic language detection.
+
+Pipeline:
+
+```text
+Audio
+ ↓
+LanguageDetector
+ ↓
+SpeechBrain / ECAPA-TDNN
+ ↓
+Language + Confidence
+ ↓
+Validation
+ ↓
+STT Configuration
+```
+
+The component lives in `stt_workers.py`. 
+
+---
+
+# 19. LanguageDetector — Important Concepts
+
+The implementation includes safeguards around:
+
+* audio duration
+* confidence
+* cooldown
+* supported-language filtering
+
+The result is not simply accepted blindly.
+
+---
+
+# 20. Language Detection Interview Questions
+
+### Q: Why detect language before STT?
+
+> The application supports multiple languages, so automatic language detection can help select or configure the appropriate speech-recognition language.
+
+### Q: Why keep manual language selection?
+
+> Automatic detection can be unnecessary or unreliable in some environments. Manual configuration provides deterministic behavior.
+
+### Q: What if confidence is low?
+
+> The implementation includes confidence validation rather than blindly applying every detection result.
+
+---
+
+# 21. `caption_app/translation.py`
+
+## Main Component
+
+```text
+TranslationWorker
+```
+
+## Responsibility
+
+Handles both:
+
+```text
+Online → Reverie
+Offline → IndicTrans2
+```
+
+and manages:
+
+* translation requests
+* queueing
+* stale-request handling
+* online/offline switching
+* model loading
+* errors/results. 
+
+---
+
+# 22. TranslationWorker Data Flow
+
+```text
+Caption
+    ↓
+TranslationWorker
+    ↓
+┌─────────────────┐
+│                 │
+▼                 ▼
+Reverie        IndicTrans2
+│                 │
+└───────┬─────────┘
+        ▼
+Translated Text
+        ↓
+Qt Signal
+        ↓
+CaptionOverlay
+```
+
+---
+
+# 23. Translation Queue — Interview Depth
+
+### Q: Why queue translations?
+
+> Caption text can change rapidly. Queueing allows processing to be decoupled from the UI and gives the application a place to manage pending work.
+
+### Q: Why stale-request handling?
+
+> A translation generated from old caption state may arrive after the text has already changed. Stale-request handling prevents obsolete results from incorrectly replacing newer output.
+
+---
+
+# 24. `caption_app/simplification.py`
+
+## Main Classes
+
+The documented implementation contains:
+
+```text
+SmartSimplifier
+LightSimplifier
+GroqSimplifier
+GeminiSimplifier
+HybridSimplifier
+```
+
+These represent different simplification strategies. 
+
+---
+
+# 25. Simplification Architecture
+
+```text
+Original Caption
+      ↓
+Simplification Layer
+      │
+ ┌────┴───────────┐
+ │                │
+ ▼                ▼
+Local NLP       LLM
+ │                │
+spaCy/NLTK    Groq/Gemini
+ │                │
+ └───────┬────────┘
+         ▼
+Simplified Caption
+```
+
+---
+
+# 26. Simplification Interview Questions
+
+### Q: Why have multiple simplifiers?
+
+> The project supports different processing strategies, including local NLP and external LLM-based processing. This provides different capability/performance/dependency trade-offs.
+
+### Q: Why not call an LLM on every partial caption?
+
+> Partial speech is continuously changing. Repeatedly processing every transient update would waste resources and potentially produce unstable output. The implementation uses state/timing to process more stable text.
+
+---
+
+# 27. `caption_app/sign_language.py`
+
+## Main Components
+
+```text
+SignLanguageRecognizer
+SignLanguageWorker
+```
+
+The documented pipeline is:
+
+```text
+Webcam
+ ↓
+OpenCV
+ ↓
+MediaPipe
+ ↓
+Hand Landmarks
+ ↓
+Feature Extraction
+ ↓
+ML Classifier
+ ↓
+Text
+```
+
+
+
+---
+
+# 28. `SignLanguageRecognizer`
+
+Its role is the recognition-side abstraction around the computer-vision/classification pipeline.
+
+The important conceptual stages are:
+
+```text
+Frame
+ ↓
+Hand Detection
+ ↓
+Landmarks
+ ↓
+Normalization/Features
+ ↓
+Classifier
+ ↓
+Prediction
+```
+
+### Important status
+
+The trained inference model is not present in the supplied archive.
+
+Therefore the surrounding code should be understood as:
+
+> **implemented integration + unresolved model artifact**
+
+rather than fully reproducible sign recognition. 
+
+---
+
+# 29. `SignLanguageWorker`
+
+The worker separates camera/recognition processing from the GUI thread.
+
+Conceptually:
+
+```text
+Camera
+ ↓
+SignLanguageWorker
+ ↓
+Recognition
+ ↓
+Prediction Signal
+ ↓
+CaptionOverlay
+```
+
+This follows the same worker-to-UI architecture used elsewhere in the application.
+
+---
+
+# 30. Sign Recognition Interview Questions
+
+### Q: Why MediaPipe?
+
+> It provides structured hand-landmark information, allowing the project to work with hand geometry before classification rather than directly treating every camera frame as an opaque image.
+
+### Q: Why use prediction stabilization?
+
+> Frame-by-frame predictions can fluctuate. Stabilization helps prevent isolated incorrect predictions from immediately becoming user-visible text.
+
+### Q: What's the current limitation?
+
+> The software integration exists, but the trained model artifact is missing from the supplied archive, so the complete inference path still requires verification.
+
+---
+
+# 31. `caption_app/isl_display.py`
+
+## Role
+
+Implements text/speech → Indian Sign Language visualization.
+
+The lookup sequence is:
+
+```text
+Text
+ ↓
+Phrase / Word lookup
+ ↓
+ISL GIF
+```
+
+with fallback:
+
+```text
+Word
+ ↓
+Letters
+ ↓
+Letter Images
+```
+
+
+
+---
+
+# 32. ISL Display — Interview Questions
+
+### Q: Why phrase → word → letter?
+
+> It prioritizes the richest available sign representation and falls back to smaller units when a direct asset is unavailable.
+
+### Q: Is this generated sign language?
+
+> No. The current implementation uses available local phrase/word/letter visual assets.
+
+That distinction is important.
+
+---
+
+# 33. `caption_app/config.py`
+
+## Role
+
+Handles application/external-service configuration.
+
+Configuration covers areas such as:
+
+* API credentials
+* default settings
+* service configuration. 
+
+### Interview question
+
+**Q: Why separate configuration from feature code?**
+
+> It keeps environment/service-specific values out of the core processing logic and makes the application easier to configure for different environments.
+
+---
+
+# 34. `caption_app/constants.py`
+
+## Role
+
+Contains application-wide constants and language/model information.
+
+Important areas:
+
+* language definitions
+* Vosk model metadata
+* Vosk language resolution
+* model availability/loading support. 
+
+### Engineering purpose
+
+It keeps stable metadata separate from the main feature-processing logic.
+
+---
+
+# 35. `caption_app/dialogs.py`
+
+## Role
+
+Contains UI dialogs for:
+
+* settings
+* caption configuration
+* Vosk model management. 
+
+This is particularly useful because model management is exposed to the user rather than assuming that every model is already present.
+
+---
+
+# 36. Module-to-Module Dependency Map
+
+```text
+                         main.py
+                            │
+                            ▼
+                     CaptionOverlay
+                            │
+        ┌───────────────────┼────────────────────┐
+        │                   │                    │
+        ▼                   ▼                    ▼
+    AudioCapture       STT Workers         Sign Worker
+        │                   │                    │
+        │              ┌────┴─────┐              │
+        │              │          │              │
+        ▼              ▼          ▼              ▼
+   sounddevice      Reverie     Vosk         OpenCV
+   PyAudioWPatch                 │          MediaPipe
+        │                        │              │
+        └───────────────┬────────┘              ▼
+                        ▼                    ML Model
+                      Text
+                        │
+             ┌──────────┼──────────┐
+             ▼          ▼          ▼
+       Translation  Simplification ISL
+```
+
+---
+
+# 37. Data Ownership
+
+A useful mental model is:
+
+### `AudioCapture`
+
+Owns incoming audio acquisition.
+
+### STT workers
+
+Own speech-recognition processing.
+
+### `LanguageDetector`
+
+Owns language-identification processing.
+
+### `TranslationWorker`
+
+Owns translation work.
+
+### Simplification subsystem
+
+Owns simplification strategies.
+
+### `SignLanguageWorker`
+
+Owns camera/sign processing.
+
+### ISL subsystem
+
+Owns text → visual sign representation.
+
+### `CaptionOverlay`
+
+Owns coordination and presentation.
+
+This is the most useful way to mentally divide the code during interviews.
+
+---
+
+# 38. Worker-to-UI Communication
+
+The application's main communication pattern is:
+
+```text
+Worker
+  ↓
+Signal
+  ↓
+CaptionOverlay
+  ↓
+UI
+```
+
+Signals communicate things such as:
+
+* transcription
+* translation
+* errors
+* status
+* sign predictions
+* camera frames
+* language detection. 
+
+---
+
+# 39. Core End-to-End Code Trace
+
+## Captioning
+
+```text
+main.py
+ ↓
+CaptionOverlay
+ ↓
+AudioCapture
+ ↓
+STTWorker / VoskOfflineWorker
+ ↓
+Transcript Signal
+ ↓
+CaptionOverlay
+ ↓
+Caption UI
+```
+
+## Translation
+
+```text
+CaptionOverlay
+ ↓
+TranslationWorker
+ ↓
+Reverie / IndicTrans2
+ ↓
+Translation Signal
+ ↓
+CaptionOverlay
+ ↓
+UI
+```
+
+## Simplification
+
+```text
+CaptionOverlay
+ ↓
+Simplification subsystem
+ ↓
+Local NLP / Groq / Gemini
+ ↓
+Simplified result
+ ↓
+CaptionOverlay
+```
+
+## Sign recognition
+
+```text
+CaptionOverlay
+ ↓
+SignLanguageWorker
+ ↓
+SignLanguageRecognizer
+ ↓
+OpenCV / MediaPipe / ML
+ ↓
+Prediction
+ ↓
+CaptionOverlay
+```
+
+## ISL
+
+```text
+CaptionOverlay
+ ↓
+ISL Converter / Display
+ ↓
+Phrase / Word / Letter asset
+ ↓
+UI
+```
+
+---
+
+# 40. Important Code-Level State Boundaries
+
+The future implementation should preserve these boundaries:
+
+```text
+Audio
+    ↓
+STT
+    ↓
+Original Text
+    ↓
+Optional Transformations
+```
+
+Do not make translation, simplification or ISL become the source of truth for the original transcript.
+
+The original recognition result should remain conceptually independent.
+
+---
+
+# 41. Most Important Code to Know for Interviews
+
+## Level 1
+
+### `main.py`
+
+Know:
+
+* startup
+* QApplication
+* event loop
+
+### `main_window.py`
+
+Know deeply:
+
+* central orchestration
+* worker lifecycle
+* state
+* signals
+* feature coordination
+
+### `audio.py`
+
+Know:
+
+* microphone
+* system audio
+* normalization
+* audio → STT handoff
+
+### `stt_workers.py`
+
+Know very deeply:
+
+* QThread
+* asyncio
+* WebSocket
+* queue
+* online/offline STT
+* language detection
+* error handling
+
+---
+
+# 42. Level 2 Interview Code
+
+### `translation.py`
+
+Know:
+
+* online/offline branch
+* worker
+* queue
+* stale-result handling
+* model loading
+
+### `simplification.py`
+
+Know:
+
+* strategy separation
+* local vs LLM processing
+* fallback behavior
+* timing/state
+
+### `sign_language.py`
+
+Know:
+
+* webcam
+* MediaPipe landmarks
+* feature extraction
+* classifier
+* stabilization
+* model dependency
+
+### `isl_display.py`
+
+Know:
+
+* phrase/word lookup
+* letter fallback
+* asset handling
+
+---
+
+# 43. Level 3 Interview Code
+
+### `config.py`
+
+Know:
+
+* configuration loading
+* credentials/settings separation
+
+### `constants.py`
+
+Know:
+
+* language/model metadata
+* model resolution
+
+### `dialogs.py`
+
+Know:
+
+* settings/model-management responsibilities
+
+### Build scripts
+
+Know conceptually:
+
+* how the application becomes a `.exe`
+* what resources need to be included
+
+---
+
+# 44. Code-Level Failure Points
+
+Important failure boundaries include:
+
+```text
+Audio device unavailable
+        ↓
+AudioCapture failure
+```
+
+```text
+WebSocket failure
+        ↓
+STTWorker error
+        ↓
+Fallback
+```
+
+```text
+Vosk model missing
+        ↓
+Offline STT unavailable
+```
+
+```text
+Translation API failure
+        ↓
+Translation failure handling
+```
+
+```text
+LLM unavailable
+        ↓
+Original caption preserved
+```
+
+```text
+Camera unavailable
+        ↓
+Sign worker failure
+```
+
+```text
+Sign model missing
+        ↓
+Sign recognition unavailable
+```
+
+```text
+Worker shutdown
+        ↓
+Resource cleanup
+```
+
+---
+
+# 45. Code-Level Performance Areas
+
+An interviewer may ask where performance matters.
+
+Important areas:
+
+### `stt_workers.py`
+
+* audio queue
+* WebSocket I/O
+* model inference
+* partial results
+
+### `translation.py`
+
+* queue growth
+* model loading
+* inference
+* stale requests
+
+### `simplification.py`
+
+* LLM latency
+* repeated requests
+
+### `sign_language.py`
+
+* continuous frame processing
+* MediaPipe
+* ML inference
+
+### `main_window.py`
+
+* signal handling
+* UI updates
+* worker lifecycle
+
+---
+
+# 46. Code-Level Security Areas
+
+Most relevant areas:
+
+### `config.py`
+
+Credential management.
+
+### External-service modules
+
+Avoid exposing credentials.
+
+### Build/package
+
+Prevent secrets from being embedded in source/build artifacts.
+
+### Data flow
+
+Understand which information leaves the local application through online APIs.
+
+---
+
+# 47. Code-Level Maintainability Assessment
+
+## Good
+
+* feature-specific modules
+* worker-based architecture
+* separation of audio/STT/translation/sign processing
+* configuration module
+* model metadata separation
+
+## Main concern
+
+`CaptionOverlay` is highly responsible for integration.
+
+### Appropriate future improvement
+
+Introduce a thin application-controller/service layer if the project grows.
+
+### Not required now
+
+A full architectural rewrite.
+
+---
+
+# 48. Code-Level Implementation Rules
+
+When modifying the project:
+
+### Before editing
+
+```text
+Read module
+ ↓
+Find existing worker/state/signal
+ ↓
+Trace caller
+ ↓
+Trace output consumer
+```
+
+### During editing
+
+```text
+Preserve architecture
+ ↓
+Avoid duplicate implementation
+ ↓
+Keep blocking work out of GUI
+```
+
+### After editing
+
+```text
+Component test
+ ↓
+Integration test
+ ↓
+Failure test
+ ↓
+Regression test
+ ↓
+Documentation update
+```
+
+---
+
+# 49. Code-Level Definition of Done
+
+A code change is not complete just because:
+
+> "the new function runs."
+
+It is complete when:
+
+```text
+Code
+ ↓
+Correct caller
+ ↓
+Correct data flow
+ ↓
+Correct UI integration
+ ↓
+Error handling
+ ↓
+Cleanup
+ ↓
+Test
+ ↓
+Documentation
+```
+
+---
+
+# 50. Important Source-of-Truth Rule
+
+There is an important conflict to avoid with older project material.
+
+The older README still describes **Whisper** as the offline STT engine. 
+
+The current project documentation identifies the active offline implementation as **Vosk**, including `VoskOfflineWorker` and its model-management path. 
+
+Therefore:
+
+> **The current codebase/documentation uses Vosk. The old README should not be used as evidence for the current offline implementation.**
+
+This is exactly why the final README was rewritten.
+
+---
+
+# 51. Code-Level Quick Reference
+
+| File                | Main Component           | Primary Responsibility    | Priority |
+| ------------------- | ------------------------ | ------------------------- | -------- |
+| `main.py`           | Application startup      | Launch Qt application     | ⭐⭐⭐⭐⭐    |
+| `main_window.py`    | `CaptionOverlay`         | UI/orchestration          | ⭐⭐⭐⭐⭐    |
+| `audio.py`          | `AudioCapture`           | Audio acquisition         | ⭐⭐⭐⭐⭐    |
+| `stt_workers.py`    | `STTWorker`              | Online STT                | ⭐⭐⭐⭐⭐    |
+| `stt_workers.py`    | `VoskOfflineWorker`      | Offline STT               | ⭐⭐⭐⭐⭐    |
+| `stt_workers.py`    | `LanguageDetector`       | Language detection        | ⭐⭐⭐⭐     |
+| `translation.py`    | `TranslationWorker`      | Translation               | ⭐⭐⭐⭐     |
+| `simplification.py` | Simplifier classes       | Text simplification       | ⭐⭐⭐⭐     |
+| `sign_language.py`  | `SignLanguageRecognizer` | Sign recognition          | ⭐⭐⭐⭐     |
+| `sign_language.py`  | `SignLanguageWorker`     | Sign processing worker    | ⭐⭐⭐⭐     |
+| `isl_display.py`    | ISL display/conversion   | Text → ISL                | ⭐⭐⭐⭐     |
+| `config.py`         | Config system            | Runtime configuration     | ⭐⭐⭐      |
+| `constants.py`      | Constants/model metadata | Language/model support    | ⭐⭐⭐      |
+| `dialogs.py`        | Dialogs                  | Settings/model management | ⭐⭐       |
+
+The module/class responsibilities above are explicitly represented in the current project documentation. 
+
+---
+
+# 52. Interview Preparation Priority
+
+For a technical interview, master the code in this order:
+
+```text
+1. main.py
+        ↓
+2. CaptionOverlay
+        ↓
+3. AudioCapture
+        ↓
+4. STTWorker
+        ↓
+5. VoskOfflineWorker
+        ↓
+6. LanguageDetector
+        ↓
+7. TranslationWorker
+        ↓
+8. Simplification classes
+        ↓
+9. SignLanguageWorker / Recognizer
+        ↓
+10. ISL display
+        ↓
+11. Configuration / packaging
+```
+
+The first five areas should be understood **very deeply**, because they explain the core real-time architecture.
+
+---
+
+# 53. Part 14 — Final Summary
+
+### Core entry point
+
+**`main.py`**
+
+### Core application
+
+**`CaptionOverlay` in `main_window.py`**
+
+### Audio
+
+**`AudioCapture` in `audio.py`**
+
+### Online STT
+
+**`STTWorker` in `stt_workers.py`**
+
+### Offline STT
+
+**`VoskOfflineWorker` in `stt_workers.py`**
+
+### Language detection
+
+**`LanguageDetector` in `stt_workers.py`**
+
+### Translation
+
+**`TranslationWorker` in `translation.py`**
+
+### Simplification
+
+**Simplifier classes in `simplification.py`**
+
+### Sign recognition
+
+**`SignLanguageRecognizer` + `SignLanguageWorker`**
+
+### ISL
+
+**ISL display/conversion in `isl_display.py`**
+
+### Configuration
+
+**`config.py` + `constants.py`**
+
+### Main architectural pattern
+
+> **GUI → Worker → Processing → Signal → GUI**
+
+### Most important interview topic
+
+> **How the application keeps the UI responsive while simultaneously handling real-time audio, streaming STT, model inference and optional downstream processing.**
+
+### Main code-level unresolved dependency
+
+> **Trained sign-recognition model**
+
+### Final principle
+
+> **Understand the existing code path before changing it; preserve the worker/event-driven architecture and verify every modification end-to-end.**

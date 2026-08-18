@@ -1,0 +1,1330 @@
+# PART 9 — IMPLEMENTATION CONTINUATION GUIDE
+
+## Accessibility Platform
+
+### Real-Time Assistive Communication System
+
+**Final Master Project Documentation — Part 9**
+
+> **Purpose:** This document is the implementation handoff for the project. It is designed for a future developer or AI assistant that receives the source code and documentation without the previous conversation. It explains what remains, where to work, what existing architecture to preserve, how to implement each remaining task, and how to determine when the project is actually complete.
+
+---
+
+# 1. How to Use This Document
+
+The project must always be treated as two separate layers:
+
+```text
+CURRENT CODEBASE
+      ↓
+What already exists
+      ↓
+REMAINING IMPLEMENTATION
+      ↓
+What still needs work
+      ↓
+TARGET FINAL STATE
+      ↓
+What the completed project should become
+```
+
+### Critical rule
+
+A future developer/AI must **never assume a remaining task is already implemented** simply because this document describes how it should work.
+
+The source code remains the authority for current implementation.
+
+---
+
+# 2. Current Project Baseline
+
+The active desktop runtime is:
+
+```text
+main.py
+    ↓
+caption_app/
+```
+
+with the central orchestration layer:
+
+```text
+caption_app/main_window.py
+        ↓
+CaptionOverlay
+```
+
+The current application already has implementations for audio capture, online/offline STT, language detection, translation, simplification, ISL, sign-recognition integration, background processing, and fallback/recovery.  
+
+---
+
+# 3. Remaining Work — Master List
+
+The remaining work is intentionally limited.
+
+## Critical
+
+1. Resolve the trained sign-recognition model.
+2. Verify required local model resources.
+3. Verify the final Windows `.exe`.
+4. Verify the complete end-to-end workflows.
+
+## Important
+
+5. Reconcile dependencies.
+6. Verify online/offline failure and recovery behavior.
+7. Verify clean worker shutdown.
+8. Test the application on the intended Windows environment.
+9. Clean active vs legacy repository material.
+
+## Nice to Have
+
+10. Improve integration-test coverage.
+11. Improve logging/diagnostics.
+12. Reduce coupling inside `main_window.py`.
+
+The existing implementation audit explicitly identifies model/resource verification, executable verification, dependency cleanup, testing, and repository organization as the remaining work rather than another major feature cycle. 
+
+---
+
+# 4. Task 1 — Resolve the Sign-Recognition Model
+
+## Status
+
+🟡 **PARTIALLY IMPLEMENTED**
+
+## Existing implementation
+
+The source contains the webcam recognition pipeline:
+
+```text
+Webcam
+ ↓
+OpenCV
+ ↓
+MediaPipe
+ ↓
+Landmarks
+ ↓
+Feature Processing
+ ↓
+ML Classifier
+ ↓
+Prediction Stabilization
+ ↓
+Text
+```
+
+The relevant active code is:
+
+```text
+caption_app/sign_language.py
+```
+
+and the project includes `SignLanguageRecognizer` and `SignLanguageWorker`. 
+
+## Missing piece
+
+The trained inference model is not present in the supplied archive.
+
+---
+
+## Implementation procedure
+
+### Step 1 — Search existing project resources
+
+Inspect:
+
+```text
+Handwave-main/
+caption_app/
+```
+
+and any model-related directories/files.
+
+Do not immediately retrain a model.
+
+### Step 2 — Search previous SIH/project deliverables
+
+Determine whether the trained model exists in:
+
+* another archive
+* SIH delivery
+* previous build output
+* `.exe`
+* another branch/snapshot
+
+### Step 3 — Inspect the model-loading code
+
+Determine:
+
+* expected filename
+* file format
+* loading library
+* expected location
+* classifier type
+* feature shape
+* preprocessing expectations
+
+### Step 4 — Locate/package the correct artifact
+
+Prefer the existing trained model that matches the implementation.
+
+Do not substitute a different model without checking feature compatibility.
+
+### Step 5 — Verify inference
+
+Test:
+
+```text
+Camera
+ ↓
+Frame
+ ↓
+MediaPipe
+ ↓
+Features
+ ↓
+Model
+ ↓
+Prediction
+ ↓
+Stable Text
+ ↓
+UI
+```
+
+### Step 6 — Update configuration
+
+Document:
+
+* model path
+* model filename
+* required format
+* setup instructions
+* packaging rules
+
+---
+
+## Definition of Done
+
+```text
+☐ Correct model identified
+☐ Model loads successfully
+☐ Feature dimensions match
+☐ Camera pipeline runs
+☐ Predictions are generated
+☐ Predictions reach the UI
+☐ Stabilization works
+☐ Missing-model error is handled
+☐ Final .exe can access the model
+☐ README/model documentation updated
+```
+
+---
+
+# 5. Task 2 — Verify Vosk Offline STT
+
+## Status
+
+🟡 **IMPLEMENTED — VERIFICATION REQUIRED**
+
+The current application contains:
+
+* `VoskOfflineWorker`
+* model resolution
+* model loading
+* model caching
+* VAD
+* partial/final recognition. 
+
+---
+
+## Implementation/verification procedure
+
+### Step 1
+
+Inspect:
+
+```text
+caption_app/stt_workers.py
+caption_app/constants.py
+caption_app/dialogs.py
+```
+
+### Step 2
+
+Determine:
+
+* supported Vosk languages
+* expected model naming
+* download path
+* model cache path
+* model loading behavior
+
+### Step 3
+
+Install/download one supported model.
+
+### Step 4
+
+Run:
+
+```text
+Microphone
+ ↓
+AudioCapture
+ ↓
+VoskOfflineWorker
+ ↓
+Transcript
+ ↓
+CaptionOverlay
+```
+
+### Step 5
+
+Test:
+
+* normal speech
+* silence
+* short speech
+* continuous speech
+* language change
+* model missing
+
+---
+
+## Definition of Done
+
+```text
+☐ Model download/setup is documented
+☐ Model loads
+☐ Speech is recognized
+☐ Partial/final results work
+☐ VAD behaves correctly
+☐ Missing model fails gracefully
+☐ UI remains responsive
+☐ Offline mode works without internet
+```
+
+---
+
+# 6. Task 3 — Verify SpeechBrain Language Detection
+
+## Status
+
+🟡 **IMPLEMENTED — RUNTIME VERIFICATION REQUIRED**
+
+Current architecture:
+
+```text
+Audio
+ ↓
+LanguageDetector
+ ↓
+SpeechBrain / ECAPA-TDNN
+ ↓
+Language + Confidence
+ ↓
+Validation
+ ↓
+STT Configuration
+```
+
+The implementation includes duration, confidence, cooldown and supported-language safeguards. 
+
+---
+
+## Verification procedure
+
+### Step 1
+
+Inspect:
+
+```text
+caption_app/stt_workers.py
+```
+
+### Step 2
+
+Verify:
+
+* model loading
+* expected model cache
+* supported languages
+* confidence threshold
+* output normalization
+
+### Step 3
+
+Test with several supported languages.
+
+### Step 4
+
+Test poor/short audio.
+
+### Step 5
+
+Verify that the detected language actually reaches the STT configuration.
+
+---
+
+## Definition of Done
+
+```text
+☐ Model loads
+☐ Supported language is detected
+☐ Confidence is produced
+☐ Low-confidence results are handled
+☐ Language normalization works
+☐ STT receives the correct language
+☐ Detection does not freeze the UI
+```
+
+---
+
+# 7. Task 4 — Verify IndicTrans2 Offline Translation
+
+## Status
+
+🟡 **IMPLEMENTED — MODEL/TOOLKIT VERIFICATION REQUIRED**
+
+The current translation subsystem contains an offline IndicTrans2 path, including model loading and Indic-to-Indic English-pivot handling. 
+
+---
+
+## Verification procedure
+
+### Step 1
+
+Inspect:
+
+```text
+caption_app/translation.py
+```
+
+### Step 2
+
+Identify:
+
+* model names
+* tokenizer
+* IndicProcessor/toolkit usage
+* language mapping
+* model paths
+* loading behavior
+
+### Step 3
+
+Install the required toolkit.
+
+### Step 4
+
+Obtain the required model(s).
+
+### Step 5
+
+Test:
+
+```text
+English → Indic
+Indic → English
+Indic → Indic
+```
+
+### Step 6
+
+Test:
+
+* empty input
+* unsupported language pair
+* model-load failure
+* translation failure
+
+---
+
+## Definition of Done
+
+```text
+☐ Toolkit installed
+☐ Required model available
+☐ Model loads
+☐ Tokenizer works
+☐ English ↔ Indic works
+☐ Indic → Indic works where supported
+☐ Errors are handled
+☐ UI stays responsive
+☐ Setup is documented
+```
+
+---
+
+# 8. Task 5 — Verify External AI Integrations
+
+## Status
+
+✅ **IMPLEMENTED IN SOURCE**
+
+The project contains external AI paths including Groq and Gemini.
+
+The goal here is **verification**, not adding another AI provider.
+
+---
+
+## Verify
+
+### Groq
+
+```text
+Caption
+ ↓
+Groq API
+ ↓
+Simplified text
+```
+
+### Gemini
+
+```text
+Caption
+ ↓
+Gemini
+ ↓
+Simplified/processed text
+```
+
+### Check
+
+* API configuration
+* timeout
+* response parsing
+* failure handling
+* empty response
+* network failure
+* credential failure
+
+---
+
+## Definition of Done
+
+```text
+☐ API configuration documented
+☐ Valid request works
+☐ Response is correctly parsed
+☐ Failure is handled
+☐ UI remains responsive
+☐ Secrets are not committed
+```
+
+---
+
+# 9. Task 6 — Verify Online STT Failure and Fallback
+
+## Status
+
+✅ **IMPLEMENTED IN SOURCE**
+
+Current design:
+
+```text
+Reverie Online STT
+        ↓
+Watchdog / Network Check
+        ↓
+Failure
+        ↓
+Fallback
+        ↓
+Vosk
+```
+
+The project already contains watchdog/fallback/recovery logic. 
+
+---
+
+## Verification scenarios
+
+### Scenario A — Internet loss
+
+Disconnect network during active captioning.
+
+Expected:
+
+```text
+Online failure
+ ↓
+Fallback
+ ↓
+Offline captions continue
+```
+
+### Scenario B — Reverie timeout
+
+Force a stalled/failed online response.
+
+Expected:
+
+```text
+Watchdog
+ ↓
+Worker recovery
+ ↓
+Offline path
+```
+
+### Scenario C — Network recovery
+
+Restore network.
+
+Expected:
+
+```text
+Network restored
+ ↓
+Retry
+ ↓
+Online worker
+ ↓
+Continue online processing
+```
+
+### Scenario D — User-forced offline
+
+If the user explicitly chooses offline mode:
+
+> Automatic recovery should not unexpectedly override that user choice.
+
+---
+
+# 10. Task 7 — Verify Worker Lifecycle
+
+## Status
+
+✅ **IMPLEMENTED IN SOURCE — VERIFICATION REQUIRED**
+
+Every worker should have a predictable lifecycle:
+
+```text
+Create
+ ↓
+Configure
+ ↓
+Start
+ ↓
+Process
+ ↓
+Emit result
+ ↓
+Stop
+ ↓
+Cleanup
+```
+
+This applies to:
+
+* audio
+* online STT
+* offline STT
+* language detection
+* translation
+* sign recognition
+
+---
+
+## Required tests
+
+### Start
+
+Worker starts successfully.
+
+### Stop
+
+Worker stops without leaving background processing active.
+
+### Restart
+
+Worker can be recreated after mode/language changes.
+
+### Failure
+
+Worker can terminate without crashing the UI.
+
+### Application close
+
+All workers terminate before application shutdown.
+
+---
+
+# 11. Task 8 — Verify Translation Queue Behavior
+
+## Status
+
+✅ **IMPLEMENTED IN SOURCE**
+
+The application supports asynchronous translation and stale-request handling.
+
+Test:
+
+```text
+Transcript A
+Transcript B
+Transcript C
+```
+
+rapidly.
+
+Expected:
+
+> The most useful/current translation reaches the UI without accumulating unlimited stale work.
+
+Also test changing the target language while translations are pending.
+
+---
+
+# 12. Task 9 — Verify Simplification Timing
+
+## Status
+
+✅ **IMPLEMENTED IN SOURCE**
+
+The simplification system uses pending text/timing/state so unstable partial captions do not necessarily trigger repeated processing. 
+
+Test:
+
+```text
+Partial A
+Partial B
+Partial C
+     ↓
+Stable text
+     ↓
+Simplify
+```
+
+Expected:
+
+> unnecessary repeated simplification requests are minimized.
+
+---
+
+# 13. Task 10 — Verify ISL Asset Pipeline
+
+## Status
+
+✅ **IMPLEMENTED IN SOURCE**
+
+The pipeline is:
+
+```text
+Phrase
+ ↓
+Word
+ ↓
+Letter
+```
+
+Test:
+
+### Case A
+
+Phrase exists.
+
+Expected:
+
+> Phrase visual.
+
+### Case B
+
+Phrase absent, words exist.
+
+Expected:
+
+> Word visuals.
+
+### Case C
+
+Word absent.
+
+Expected:
+
+> Letter-level fallback.
+
+### Case D
+
+Asset missing.
+
+Expected:
+
+> Graceful handling rather than application crash.
+
+---
+
+# 14. Task 11 — Verify Final `.exe`
+
+## Status
+
+🟡 **REQUIRED**
+
+This is one of the most important release tasks.
+
+The build infrastructure already exists, but the final executable must be tested against the **current source**, not assumed to represent it. 
+
+---
+
+## Verification sequence
+
+```text
+Build
+ ↓
+Install / copy .exe
+ ↓
+Launch
+ ↓
+Test core UI
+ ↓
+Test microphone
+ ↓
+Test system audio
+ ↓
+Test online STT
+ ↓
+Test offline STT
+ ↓
+Test translation
+ ↓
+Test simplification
+ ↓
+Test ISL
+ ↓
+Test sign recognition
+ ↓
+Test fallback
+ ↓
+Close
+```
+
+---
+
+# 15. Task 12 — Dependency Reconciliation
+
+## Status
+
+🟡 **REQUIRED**
+
+Compare three sources:
+
+```text
+requirements.txt
+        +
+actual imports
+        +
+runtime/model requirements
+```
+
+Do not assume the current requirements file is complete.
+
+The final dependency audit should classify:
+
+### Required
+
+Always needed.
+
+### Feature-specific
+
+Only required for a feature.
+
+### Build-only
+
+Required only for packaging.
+
+### Development/test
+
+Required only for development/testing.
+
+### External resources
+
+Models/assets not installed through pip.
+
+---
+
+# 16. Task 13 — Repository Cleanup
+
+## Status
+
+🟡 **REQUIRED**
+
+The repository contains active, supporting and alternate material.
+
+Final organization should make this obvious.
+
+### Active
+
+```text
+main.py
+caption_app/
+```
+
+### Supporting
+
+```text
+Handwave-main/
+sign-language-master/
+tests/
+.github/
+```
+
+### Legacy/alternate
+
+Any duplicated/obsolete project version should be clearly separated or removed.
+
+---
+
+# 17. Task 14 — Final README Synchronization
+
+## Status
+
+✅ **README PREPARED**
+
+The README should always match the actual source.
+
+Whenever implementation changes:
+
+```text
+Code Change
+    ↓
+README update if user-visible
+    ↓
+Status update
+    ↓
+Documentation update
+```
+
+Never leave README statements describing an old implementation.
+
+The old README, for example, referred to **Whisper** as the offline engine, while the current implementation uses **Vosk**. The final README must use the current implementation terminology.
+
+---
+
+# 18. Task 15 — Add Critical Integration Tests
+
+## Status
+
+🟡 **RECOMMENDED**
+
+The existing repository has feature/model testing, but comprehensive end-to-end coverage is limited. 
+
+Priority tests:
+
+```text
+Audio → STT
+STT → Translation
+STT → Simplification
+STT → ISL
+Webcam → Sign → Text
+Online Failure → Offline
+Worker Start → Stop
+```
+
+Do not attempt to build a huge enterprise testing framework.
+
+---
+
+# 19. Task 16 — Improve Diagnostics
+
+## Status
+
+🟡 **OPTIONAL**
+
+Useful logging areas:
+
+* application startup
+* device initialization
+* worker start/stop
+* model loading
+* WebSocket connection
+* API failures
+* fallback
+* translation errors
+* camera errors
+
+This is useful for debugging the final `.exe`.
+
+It is not required to redesign the logging subsystem before publishing.
+
+---
+
+# 20. Task 17 — Optional Architecture Refactor
+
+## Status
+
+🟡 **OPTIONAL / FUTURE**
+
+`CaptionOverlay` has many responsibilities.
+
+A future refactor could introduce:
+
+```text
+UI
+ ↓
+Application Controller
+ ├── Audio Service
+ ├── STT Service
+ ├── Translation Service
+ ├── Simplification Service
+ ├── Sign Service
+ └── ISL Service
+```
+
+### Important
+
+Do **not** perform this refactor merely for resume value.
+
+The current architecture is sufficient for the project's intended scale.
+
+---
+
+# 21. Recommended Implementation Order
+
+The safest order is:
+
+```text id="4l2fjn"
+PHASE 1 — Missing Resources
+        ↓
+Resolve sign model
+        ↓
+Inventory all local models
+        ↓
+Verify Vosk
+        ↓
+Verify SpeechBrain
+        ↓
+Verify IndicTrans2
+        ↓
+
+PHASE 2 — Runtime
+        ↓
+Test audio
+        ↓
+Test STT
+        ↓
+Test translation
+        ↓
+Test simplification
+        ↓
+Test ISL
+        ↓
+Test sign recognition
+        ↓
+
+PHASE 3 — Reliability
+        ↓
+Test network failure
+        ↓
+Test fallback
+        ↓
+Test recovery
+        ↓
+Test worker cleanup
+        ↓
+
+PHASE 4 — Packaging
+        ↓
+Build .exe
+        ↓
+Test .exe
+        ↓
+
+PHASE 5 — Repository
+        ↓
+Dependency cleanup
+        ↓
+Legacy cleanup
+        ↓
+README synchronization
+        ↓
+
+PHASE 6 — Release
+        ↓
+Final regression test
+        ↓
+Portfolio/demo
+```
+
+---
+
+# 22. Task Priority Matrix
+
+| Task                      | Priority    | Code Changes Expected           |
+| ------------------------- | ----------- | ------------------------------- |
+| Resolve sign model        | 🔴 Critical | Possibly none/minor             |
+| Verify Vosk               | 🔴 Critical | Setup/config if needed          |
+| Verify SpeechBrain        | 🔴 Critical | Setup/config if needed          |
+| Verify IndicTrans2        | 🔴 Critical | Setup/config if needed          |
+| Verify final `.exe`       | 🔴 Critical | Build/package changes if needed |
+| Runtime workflow tests    | 🔴 Critical | Possibly bug fixes              |
+| Failure/recovery tests    | 🟠 High     | Bug fixes if discovered         |
+| Dependency reconciliation | 🟠 High     | `requirements`/setup changes    |
+| Repository cleanup        | 🟠 High     | Organization only               |
+| README synchronization    | 🟠 High     | Documentation                   |
+| Integration tests         | 🟡 Medium   | New tests                       |
+| Logging improvements      | 🟡 Medium   | Optional                        |
+| Architecture refactor     | 🟢 Low      | Optional                        |
+
+---
+
+# 23. What Not to Implement
+
+Future developers/AI must not interpret this roadmap as an excuse to add unrelated technologies.
+
+Do **not** add:
+
+* backend server
+* database
+* Redis
+* BullMQ
+* Node.js
+* Express
+* microservices
+* Kubernetes
+* additional LLM providers
+* unrelated AI features
+* unnecessary cloud infrastructure
+
+The goal is **completion**, not technology inflation.
+
+---
+
+# 24. Change Safety Rules
+
+Before editing code:
+
+### Rule 1
+
+Identify the active module.
+
+### Rule 2
+
+Read the current implementation.
+
+### Rule 3
+
+Identify what existing state/signals/workers it interacts with.
+
+### Rule 4
+
+Make the smallest appropriate change.
+
+### Rule 5
+
+Test both the changed feature and adjacent workflows.
+
+### Rule 6
+
+Check worker cleanup and failure paths.
+
+### Rule 7
+
+Update status documentation.
+
+### Rule 8
+
+Update README if the externally visible behavior changed.
+
+---
+
+# 25. Implementation Handoff Template
+
+For each future task, use:
+
+```text
+TASK:
+<name>
+
+STATUS:
+<Implemented / Partial / Verification / Missing>
+
+CURRENT IMPLEMENTATION:
+<what already exists>
+
+TARGET:
+<what must be true when complete>
+
+FILES TO INSPECT:
+<paths>
+
+DEPENDENCIES:
+<packages/models/services>
+
+IMPLEMENTATION PLAN:
+1.
+2.
+3.
+4.
+
+INTEGRATION POINT:
+<where result enters/exits existing architecture>
+
+EDGE CASES:
+-
+
+TESTS:
+-
+
+DEFINITION OF DONE:
+-
+
+DOCUMENTATION TO UPDATE:
+-
+```
+
+This template should be used by any future AI before implementing a remaining task.
+
+---
+
+# 26. Example — Sign Model Handoff
+
+```text
+TASK:
+Complete webcam sign recognition.
+
+STATUS:
+Partially implemented.
+
+CURRENT IMPLEMENTATION:
+caption_app/sign_language.py contains webcam,
+MediaPipe, feature extraction, classifier integration
+and prediction stabilization.
+
+MISSING:
+Trained inference model.
+
+TARGET:
+Model loads successfully and predictions reach the UI.
+
+FILES TO INSPECT:
+caption_app/sign_language.py
+model-related supporting files
+Handwave-main/
+
+DEPENDENCIES:
+OpenCV
+MediaPipe
+ML runtime
+trained classifier
+
+IMPLEMENTATION PLAN:
+1. Locate correct model.
+2. Verify model format.
+3. Verify feature compatibility.
+4. Integrate model path/configuration.
+5. Run webcam inference.
+6. Verify UI integration.
+7. Add failure handling.
+
+TESTS:
+Camera unavailable.
+Model missing.
+Model load failure.
+Valid sign.
+Unstable prediction.
+
+DEFINITION OF DONE:
+End-to-end webcam → sign → stable text works
+in development and packaged application.
+```
+
+---
+
+# 27. Final Implementation State Model
+
+Every feature should move through:
+
+```text id="x5zvcl"
+NOT IMPLEMENTED
+      ↓
+IMPLEMENTED
+      ↓
+RUNTIME VERIFIED
+      ↓
+INTEGRATION VERIFIED
+      ↓
+FAILURE TESTED
+      ↓
+PACKAGED VERIFIED
+      ↓
+✅ COMPLETED
+```
+
+This is the project's preferred definition of completion.
+
+---
+
+# 28. Final Handoff Summary
+
+A future AI receiving:
+
+```text
+Source Code
++
+Parts 1–8
++
+Part 9
++
+README
+```
+
+should understand:
+
+### What exists
+
+The major desktop accessibility system is already implemented.
+
+### What is missing
+
+Primarily model/resource resolution, verification, packaging, reproducibility and testing.
+
+### Where to work
+
+Inside the existing active modules and build/configuration structure.
+
+### How to work
+
+Extend the current architecture instead of creating a new architecture.
+
+### How to know it is finished
+
+Use the feature/task definitions of done.
+
+---
+
+# PART 9 — FINAL SUMMARY
+
+## Main purpose
+
+**Implementation handoff and continuation guide**
+
+## Current project state
+
+**Substantially implemented**
+
+## Highest-priority work
+
+1. **Resolve sign-recognition model**
+2. **Verify Vosk**
+3. **Verify SpeechBrain**
+4. **Verify IndicTrans2**
+5. **Verify final `.exe`**
+6. **Verify critical end-to-end workflows**
+7. **Verify failure/recovery**
+8. **Reconcile dependencies**
+9. **Clean repository**
+10. **Synchronize README/docs**
+
+## Major principle
+
+> **Do not redesign the project. Finish and verify the existing implementation.**
+
+## Final engineering objective
+
+> **Move the project from “substantial source implementation” to “verified, reproducible, packaged, maintainable and interview-defensible software.”**

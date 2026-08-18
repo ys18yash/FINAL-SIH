@@ -1,0 +1,1053 @@
+# PART 13 — DEPLOYMENT, WINDOWS PACKAGING & `.EXE` RELEASE GUIDE
+
+## Accessibility Platform
+
+### Real-Time Assistive Communication System
+
+**Final Master Project Documentation — Part 13**
+
+> **Purpose:** This document explains how the desktop application is intended to move from source code to a distributable Windows application. It covers the current build infrastructure, runtime dependencies, model/resource handling, executable verification, release preparation, and the remaining work required before the packaged application can be considered fully verified.
+
+---
+
+# 1. Deployment Model
+
+This project is a **Windows desktop application**, not a server-hosted web application.
+
+The deployment model is therefore:
+
+```text id="owf6p9"
+Source Code
+    ↓
+Dependencies
+    ↓
+Models / Resources
+    ↓
+Configuration
+    ↓
+Build / Packaging
+    ↓
+Windows .exe
+    ↓
+End User
+```
+
+The repository already contains build scripts, PyInstaller-related packaging infrastructure, and GitHub Actions workflows. 
+
+---
+
+# 2. Deployment Target
+
+## Primary platform
+
+**Windows**
+
+This is important because the application depends on Windows-specific functionality such as:
+
+* Windows system-audio capture
+* WASAPI loopback
+* Windows audio devices
+* Windows `.exe` packaging
+
+Therefore:
+
+> The final release should be treated as a **Windows-first desktop application**.
+
+Cross-platform support should not be claimed unless separately implemented and tested.
+
+---
+
+# 3. Two Ways to Run the Project
+
+The project has two practical execution modes.
+
+## A. Source Mode
+
+```text
+Python
+ ↓
+Dependencies
+ ↓
+Models / Resources
+ ↓
+Configuration
+ ↓
+python main.py
+```
+
+This mode is primarily for:
+
+* development
+* debugging
+* maintenance
+* future implementation
+
+## B. Packaged Mode
+
+```text
+Windows
+ ↓
+Final .exe
+ ↓
+Bundled / External Resources
+ ↓
+Application
+```
+
+This mode is intended for:
+
+* end users
+* SIH demonstration
+* portfolio/demo distribution
+
+---
+
+# 4. Current Build Infrastructure
+
+The repository contains build-related files such as:
+
+```text
+build.py
+build_exe.py
+build_simple.py
+build.bat
+pipeline.py
+```
+
+and GitHub Actions workflow configuration.
+
+The existence of these files demonstrates packaging/build infrastructure, but **does not by itself prove that the latest `.exe` has been successfully generated and verified**. The project audit explicitly separates build infrastructure from final executable verification. 
+
+---
+
+# 5. PyInstaller Role
+
+PyInstaller is used to turn the Python desktop application into a Windows executable.
+
+Conceptually:
+
+```text id="ijox9a"
+Python Source
+    +
+Python Dependencies
+    +
+Static Resources
+    +
+Runtime Configuration
+    +
+Required Model Access
+          ↓
+      PyInstaller
+          ↓
+       Windows .exe
+```
+
+The project already contains PyInstaller-related packaging infrastructure. 
+
+---
+
+# 6. Important Packaging Distinction
+
+A Python application is not simply:
+
+```text
+source code → .exe
+```
+
+The final executable must also be able to access:
+
+* Python runtime dependencies
+* native dependencies
+* static assets
+* model resources
+* configuration
+* Windows-specific runtime functionality
+
+Therefore the final package should be tested as a real application rather than assumed correct because PyInstaller finished without an error.
+
+---
+
+# 7. Resource Categories During Packaging
+
+The final release has four important resource categories.
+
+## A. Application Code
+
+```text id="s4zuxa"
+main.py
+caption_app/
+```
+
+## B. Static Assets
+
+Examples:
+
+```text id="l9mtu2"
+ISL GIFs
+Letter Images
+Icons
+Other application resources
+```
+
+## C. Model Resources
+
+Examples:
+
+```text id="x9dpfk"
+Vosk
+SpeechBrain
+IndicTrans2
+Sign Recognition
+```
+
+## D. Secrets / Configuration
+
+Examples:
+
+```text id="un3wqo"
+API keys
+App IDs
+User-specific settings
+```
+
+These should **not** be treated identically.
+
+---
+
+# 8. What Should Be Bundled
+
+Small, non-sensitive static application resources can be bundled where appropriate.
+
+Examples:
+
+* ISL assets
+* letter assets
+* icons
+* application resources
+
+The exact list should follow the current build scripts and actual source usage.
+
+---
+
+# 9. What May Be Installed Separately
+
+Large model files do not necessarily need to be embedded into the executable.
+
+A valid release architecture can be:
+
+```text id="f3dfkw"
+Application.exe
+      +
+Models/
+      +
+Assets/
+```
+
+or:
+
+```text id="jtz7yh"
+Application.exe
+      +
+Model Manager
+      ↓
+Downloads required model
+```
+
+The existing application already contains model-management behavior for Vosk, making external/local model setup a viable part of the runtime process.
+
+---
+
+# 10. What Must Never Be Bundled as Public Secrets
+
+Do not package real API secrets into:
+
+* source code
+* build scripts
+* GitHub repository
+* public configuration examples
+
+Avoid:
+
+```text id="o4q1lh"
+API_KEY = "real-secret"
+```
+
+The release should use runtime configuration/environment mechanisms.
+
+---
+
+# 11. Configuration in Packaged Mode
+
+The packaged application still needs access to configuration for services such as:
+
+### Reverie
+
+* API key
+* App ID
+* language/domain settings
+
+### Groq
+
+* API key
+
+### Gemini
+
+* API key
+
+The final release must define where these values are expected and how the user supplies them.
+
+---
+
+# 12. Configuration Strategies
+
+The project can use a release strategy such as:
+
+```text id="9pgicf"
+.exe
++
+config.example.json
++
+user-created config.json
+```
+
+or a user-facing settings mechanism.
+
+The important requirement is:
+
+> The executable must not depend on undocumented developer-machine paths.
+
+---
+
+# 13. Required Runtime Models
+
+The packaged application must account for the model requirements of:
+
+### Vosk
+
+Offline speech recognition.
+
+### SpeechBrain
+
+Automatic language identification.
+
+### IndicTrans2
+
+Offline translation.
+
+### Sign recognition
+
+Webcam sign-to-text classifier.
+
+The current documentation identifies model/resource verification as remaining work, especially because the sign-recognition model is absent from the uploaded archive. 
+
+---
+
+# 14. Sign Model Packaging Decision
+
+This must be resolved before claiming fully packaged sign recognition.
+
+There are three possible final strategies.
+
+## Option A — Bundle
+
+```text id="v9qpjm"
+.exe
+ └── sign model
+```
+
+## Option B — External model directory
+
+```text id="3grtn3"
+Application.exe
+Models/
+ └── sign_model
+```
+
+## Option C — First-run model setup
+
+```text id="i27l6f"
+Application
+   ↓
+Detect missing model
+   ↓
+Download/select model
+   ↓
+Validate
+   ↓
+Enable sign recognition
+```
+
+Whichever strategy is actually used must be documented.
+
+---
+
+# 15. Vosk Packaging Strategy
+
+The application already contains Vosk model-management logic.
+
+The final release may therefore use:
+
+```text id="f7yd3g"
+.exe
+ ↓
+Model Manager
+ ↓
+Local Vosk Model
+ ↓
+VoskOfflineWorker
+```
+
+This can avoid unnecessarily bloating the executable.
+
+However, this must be verified in the final packaged environment.
+
+---
+
+# 16. IndicTrans2 Packaging Strategy
+
+IndicTrans2 involves potentially large model resources and supporting libraries.
+
+A practical release may use:
+
+```text id="r9l8t5"
+.exe
++
+IndicTrans2 environment/model
+```
+
+rather than embedding every model weight directly into the executable.
+
+But the exact final packaging strategy must follow the actual build/environment and be tested.
+
+---
+
+# 17. Final `.exe` Build Flow
+
+The final build process should conceptually be:
+
+```text id="jy6heq"
+1. Clean source tree
+        ↓
+2. Verify dependencies
+        ↓
+3. Verify resource paths
+        ↓
+4. Verify model strategy
+        ↓
+5. Run build script
+        ↓
+6. PyInstaller
+        ↓
+7. Generated .exe
+        ↓
+8. Test executable
+```
+
+---
+
+# 18. Pre-Build Checklist
+
+Before creating the final `.exe`:
+
+```text id="8nt8ta"
+☐ Correct active source tree
+☐ No unintended legacy implementation
+☐ Correct `main.py`
+☐ Correct `caption_app/`
+☐ Dependencies installed
+☐ Configuration template correct
+☐ ISL assets available
+☐ Vosk model strategy decided
+☐ SpeechBrain model strategy decided
+☐ IndicTrans2 model strategy decided
+☐ Sign model strategy decided
+☐ Build scripts reviewed
+```
+
+---
+
+# 19. Build Verification
+
+A successful packaging command is not enough.
+
+After the `.exe` is generated:
+
+```text id="vv6c9z"
+Build succeeded?
+      ↓
+Launch .exe
+      ↓
+Application opens?
+      ↓
+Core UI works?
+      ↓
+Audio works?
+      ↓
+STT works?
+      ↓
+Models work?
+      ↓
+Optional features work?
+```
+
+The project documentation explicitly identifies final `.exe` verification as a critical remaining task. 
+
+---
+
+# 20. `.EXE` Test Sequence
+
+The final executable should be tested in this order.
+
+## Test 1 — Launch
+
+```text
+.exe
+ ↓
+Main Window
+```
+
+Expected:
+
+> Application starts without a Python/runtime exception.
+
+---
+
+## Test 2 — Basic Captioning
+
+```text id="h8e1jy"
+.exe
+ ↓
+Microphone
+ ↓
+STT
+ ↓
+Caption
+```
+
+Expected:
+
+> Captions appear.
+
+---
+
+## Test 3 — System Audio
+
+```text id="n8bbmi"
+.exe
+ ↓
+System Audio
+ ↓
+WASAPI
+ ↓
+STT
+ ↓
+Caption
+```
+
+Expected:
+
+> Windows playback audio is captioned.
+
+---
+
+## Test 4 — Online STT
+
+Expected:
+
+> Reverie connection works with correctly configured credentials.
+
+---
+
+## Test 5 — Offline STT
+
+Expected:
+
+> Vosk works without Internet.
+
+This is especially important because a packaged application's model path can differ from the development environment.
+
+---
+
+# 21. Translation Verification in `.EXE`
+
+Test both:
+
+```text id="mbn5lw"
+Online Translation
+```
+
+and:
+
+```text id="3flz4y"
+Offline IndicTrans2
+```
+
+Expected:
+
+> Both available modes function according to their configuration.
+
+---
+
+# 22. Simplification Verification in `.EXE`
+
+Test:
+
+* local simplification
+* Groq
+* Gemini
+
+where configured.
+
+Expected:
+
+> Simplification does not block the UI, and failures preserve usable original captions where supported.
+
+---
+
+# 23. ISL Verification in `.EXE`
+
+Test:
+
+```text id="j2o1da"
+Phrase
+ ↓
+Word
+ ↓
+Letter
+```
+
+Expected:
+
+> Assets are discovered correctly after packaging.
+
+A common packaging failure is resource-path mismatch; this must be explicitly tested.
+
+---
+
+# 24. Sign Recognition Verification in `.EXE`
+
+Only perform the complete test after the trained model has been resolved.
+
+```text id="i2n5p3"
+.exe
+ ↓
+Camera
+ ↓
+MediaPipe
+ ↓
+Sign Model
+ ↓
+Prediction
+ ↓
+Text
+```
+
+Expected:
+
+> Stable predictions reach the UI.
+
+If the model is absent:
+
+> The application should show a controlled/clear failure rather than crashing.
+
+---
+
+# 25. Online → Offline Test in `.EXE`
+
+This is a critical release test.
+
+```text id="d6rxja"
+.exe
+ ↓
+Online STT
+ ↓
+Disable Internet
+ ↓
+Watchdog
+ ↓
+Vosk
+ ↓
+Captions continue
+```
+
+Expected:
+
+> The packaged application demonstrates the same fallback behavior as the development environment.
+
+---
+
+# 26. Offline → Online Recovery Test
+
+```text id="j7gc9i"
+Vosk
+ ↓
+Restore Internet
+ ↓
+Retry
+ ↓
+Reverie
+ ↓
+Online STT
+```
+
+Expected:
+
+> Recovery occurs according to the application's normal behavior and does not create duplicate workers.
+
+---
+
+# 27. Clean Shutdown Test
+
+Close the executable while:
+
+* STT is running
+* translation is running
+* camera is running
+* network activity is occurring
+
+Expected:
+
+```text id="5c9s8x"
+Stop Workers
+ ↓
+Release Resources
+ ↓
+Close Devices
+ ↓
+Close Network Connections
+ ↓
+Exit
+```
+
+No process should remain unexpectedly active.
+
+---
+
+# 28. Clean-Machine Installation
+
+The strongest release test is on a Windows environment different from the original development machine.
+
+The current documentation explicitly identifies **clean-machine installation testing** as a remaining testing gap. 
+
+### Test process
+
+```text id="jm84zc"
+Fresh Windows Environment
+        ↓
+Obtain Release
+        ↓
+Follow README
+        ↓
+Configure
+        ↓
+Launch
+        ↓
+Run Core Features
+```
+
+### Pass condition
+
+A developer can run the project without relying on undocumented setup from the original machine.
+
+---
+
+# 29. Release Directory
+
+A clean release could conceptually look like:
+
+```text id="f7j84m"
+AccessibilityPlatform/
+│
+├── AccessibilityPlatform.exe
+│
+├── models/
+│   ├── vosk/
+│   ├── speechbrain/
+│   ├── indictrans/
+│   └── sign/
+│
+├── assets/
+│   ├── ISL_Gifs/
+│   └── letters/
+│
+├── config.example.json
+│
+└── README.md
+```
+
+This is a **target release layout**, not a claim that the current repository already has exactly this structure.
+
+---
+
+# 30. Build Artifact vs Source Repository
+
+Do not mix:
+
+### Development source
+
+```text
+main.py
+caption_app/
+tests/
+build scripts
+```
+
+with:
+
+### End-user release
+
+```text
+.exe
+required resources
+setup/config instructions
+```
+
+A recruiter should be able to inspect source code without having to navigate through generated build artifacts.
+
+---
+
+# 31. GitHub Actions
+
+The repository contains GitHub Actions workflows. 
+
+These should be treated as **automation infrastructure**.
+
+Before relying on them for final release:
+
+```text id="b85mgl"
+☐ Workflow is current
+☐ Correct branch triggers
+☐ Dependencies resolve
+☐ Build completes
+☐ Required resources are accessible
+☐ Artifact is generated
+```
+
+Do not claim automated release/CI/CD unless the workflows have actually been verified.
+
+---
+
+# 32. Release Versioning
+
+The final project should have a recognizable release identity, for example:
+
+```text id="h89lq2"
+v1.0.0
+```
+
+or another appropriate version.
+
+The important point is to distinguish:
+
+```text
+Development snapshot
+vs
+Final verified release
+```
+
+---
+
+# 33. Release Notes
+
+The final release should document:
+
+### Included
+
+* real-time captioning
+* online/offline STT
+* translation
+* simplification
+* ISL
+* sign recognition, if model verified
+* fallback/recovery
+
+### Known limitations
+
+Any unresolved platform/model limitations.
+
+### Requirements
+
+Windows/runtime/model requirements.
+
+---
+
+# 34. Deployment Security
+
+The final deployment must ensure:
+
+```text id="m7u9w4"
+No API secrets
+No developer-specific file paths
+No private machine configuration
+No debug-only credentials
+```
+
+The README may include:
+
+```text id="p9f3tw"
+config.example.json
+```
+
+but never real secrets.
+
+---
+
+# 35. What Deployment Does NOT Require
+
+The project does **not** require:
+
+* cloud hosting
+* Docker deployment
+* Kubernetes
+* backend server deployment
+* database deployment
+* serverless infrastructure
+
+Those technologies belong to other projects in your portfolio.
+
+For this project, deployment means:
+
+> **Reliable Windows desktop distribution.**
+
+---
+
+# 36. Current Deployment Status
+
+| Area                       | Status                            |
+| -------------------------- | --------------------------------- |
+| Windows target             | ✅                                 |
+| Build scripts              | ✅                                 |
+| PyInstaller infrastructure | ✅                                 |
+| GitHub Actions             | ✅ Present                         |
+| Final `.exe` verification  | 🟡 Remaining                      |
+| Model packaging            | 🟡 Requires decision/verification |
+| Sign-model packaging       | 🔴 Blocked until model resolved   |
+| Clean-machine installation | 🟡 Remaining                      |
+| Final release artifact     | 🟡 Remaining                      |
+
+The distinction between **existing packaging infrastructure** and **verified final executable** is critical. 
+
+---
+
+# 37. Deployment Definition of Done
+
+The desktop application is deployment-complete when:
+
+```text id="7di5h6"
+☐ Build succeeds
+☐ Final .exe launches
+☐ Dependencies are available
+☐ Configuration works
+☐ Models/resources are available
+☐ Microphone works
+☐ System audio works
+☐ Online STT works
+☐ Offline STT works
+☐ Translation works
+☐ Simplification works
+☐ ISL works
+☐ Sign recognition works if claimed
+☐ Fallback works
+☐ Recovery works
+☐ Shutdown works
+☐ Clean-machine test passes
+☐ README setup instructions work
+```
+
+---
+
+# 38. Final Release Checklist
+
+```text id="4lnxw5"
+SOURCE
+☐ Correct active branch/version
+☐ Legacy material separated
+☐ No secrets
+
+BUILD
+☐ Dependencies verified
+☐ PyInstaller build verified
+☐ .exe generated
+
+MODELS
+☐ Vosk
+☐ SpeechBrain
+☐ IndicTrans2
+☐ Sign model
+☐ ISL assets
+
+CONFIG
+☐ Example config
+☐ External API instructions
+☐ Secure credential handling
+
+RUNTIME
+☐ Startup
+☐ Audio
+☐ STT
+☐ Translation
+☐ Simplification
+☐ ISL
+☐ Sign recognition
+☐ Fallback
+☐ Recovery
+☐ Shutdown
+
+RELEASE
+☐ Clean-machine test
+☐ README
+☐ Screenshots/demo
+☐ Version/release notes
+```
+
+---
+
+# 39. Final Release Principle
+
+The final `.exe` should be treated as a **release artifact that must be tested independently**.
+
+Do not say:
+
+> "The `.exe` works because the source works."
+
+Instead:
+
+> **"The `.exe` was built from the current source and independently tested against the project's critical workflows."**
+
+That is the standard required for a credible portfolio/demo release.
+
+---
+
+# 40. Part 13 — Final Summary
+
+### Deployment type
+
+**Windows desktop application**
+
+### Packaging
+
+**PyInstaller-based**
+
+### Existing infrastructure
+
+**Build scripts + PyInstaller infrastructure + GitHub Actions**
+
+### Main deployment challenge
+
+**Models/resources/configuration must remain discoverable and reproducible**
+
+### Biggest unresolved packaged feature
+
+**Sign-recognition model**
+
+### Most important release test
+
+**Final `.exe` on a clean Windows environment**
+
+### What is not required
+
+**No backend hosting, Docker/Kubernetes deployment, or cloud infrastructure is necessary for this project.**
+
+### Final goal
+
+> **Produce a Windows executable that reproduces the verified behavior of the source application, with all required resources documented and no hidden developer-machine dependencies.**

@@ -1,0 +1,744 @@
+# PART 1 — PROJECT CONTEXT, PURPOSE & FINAL PRODUCT DEFINITION
+
+## Accessibility Platform
+
+### Real-Time Assistive Communication System
+
+**Final Master Project Documentation — Part 1**
+
+> **Purpose of this documentation:** This document is intended to be self-contained. A new developer, interviewer, or AI assistant should be able to understand the project's context, scope, ownership, current implementation, remaining work, and intended final state without relying on the previous conversation.
+
+---
+
+# 1. Project Identity
+
+### Project Name
+
+**Accessibility Platform — Real-Time Assistive Communication System**
+
+### Project Type
+
+A **real-time accessibility software system** developed as part of a **Smart India Hackathon (SIH) team project**. The overall SIH solution consisted of four components:
+
+* Mobile Application
+* Desktop Application
+* Chrome Extension
+* Introduction Website 
+
+The uploaded codebase primarily represents the **desktop application**.
+
+### Primary Target Users
+
+* Deaf users
+* Hard-of-hearing users
+
+The system is intended to help users access information that is normally delivered through speech or audio through visual and sign-language-oriented representations. 
+
+---
+
+# 2. Project Context
+
+The project was created to address communication and accessibility barriers faced when information is primarily delivered through sound.
+
+The relevant situations include:
+
+* conversations
+* meetings
+* online lectures
+* videos
+* presentations
+* computer-generated audio
+* multilingual spoken communication 
+
+The central product idea is:
+
+```text
+Audio / Speech
+      ↓
+Speech Recognition
+      ↓
+Text
+      ↓
+Accessible Processing
+      ↓
+Captions / Translation / Simplification / ISL
+```
+
+A second workflow works in the opposite direction:
+
+```text
+Hand Sign
+   ↓
+Computer Vision
+   ↓
+ML Recognition
+   ↓
+Text
+```
+
+These two directions are separate capabilities within the overall system. 
+
+---
+
+# 3. Problem Statement
+
+Deaf and hard-of-hearing users may not be able to directly consume spoken or computer-generated audio.
+
+The project therefore provides an accessibility layer that converts spoken/audio information into visual or alternative representations.
+
+The desktop application's central objective is:
+
+> **Provide real-time, accessible representations of spoken audio through live captions and additional translation, simplification, and sign-language capabilities.** 
+
+---
+
+# 4. Overall SIH Product
+
+The complete team-level solution is broader than the uploaded desktop repository.
+
+```text
+                   SIH ACCESSIBILITY SOLUTION
+                              │
+          ┌───────────────────┼───────────────────┐
+          │                   │                   │
+          ▼                   ▼                   ▼
+     Mobile App          Desktop App       Chrome Extension
+                              │
+                              ▼
+                    Introduction Website
+```
+
+### Important ownership boundary
+
+The overall solution is a **team project**.
+
+My primary contribution is:
+
+```text
+Desktop Application
+        +
+Introduction Website
+```
+
+The mobile application and Chrome extension are part of the overall team solution and should not automatically be represented as my individual implementation. 
+
+---
+
+# 5. My Personal Contribution
+
+## A. Desktop Application
+
+The desktop application is the main technical component represented in the uploaded repository.
+
+My work covers functionality involving:
+
+* PyQt5 desktop UI
+* microphone/system-audio capture
+* real-time speech recognition
+* offline speech recognition
+* language detection
+* translation
+* text simplification
+* Indian Sign Language visualization
+* webcam sign-recognition integration
+* background processing
+* external API integration 
+
+## B. Introduction Website
+
+I also worked on the project's introduction website.
+
+The website is part of the broader product, but its runtime code is separate from the desktop application.
+
+### Personal contribution statement
+
+> **My contribution: Desktop Application + Introduction Website**
+
+---
+
+# 6. Desktop Application — Product Definition
+
+The desktop application is a **real-time, event-driven Python/PyQt5 application** that converts audio and signed input into accessible output.
+
+Its major input types are:
+
+```text
+Audio
+ ├── Microphone
+ ├── Windows System Audio
+ └── Microphone + System Audio
+
+Webcam
+ └── Hand / Sign Input
+```
+
+Its major output types are:
+
+```text
+Text
+ ├── Live Captions
+ ├── Translations
+ ├── Simplified Text
+ └── Sign-Language Visual Output
+```
+
+The current architecture is centered around `main.py`, `caption_app/`, and the `CaptionOverlay` orchestration layer. 
+
+---
+
+# 7. Core Product Capabilities
+
+The desktop application contains the following major capabilities:
+
+### Audio Accessibility
+
+* Microphone capture
+* Windows system-audio capture
+* Combined audio capture
+
+### Speech Accessibility
+
+* Online speech recognition
+* Offline Vosk speech recognition
+* Partial/final transcription
+* Automatic language detection
+
+### Language Accessibility
+
+* Multilingual translation
+* Text simplification
+
+### Sign-Language Accessibility
+
+* Speech/text → ISL visualization
+* Webcam sign → text integration
+
+These capabilities are represented in the current repository and documented as separate application subsystems. 
+
+---
+
+# 8. High-Level Product Flow
+
+The main accessibility flow is:
+
+```text
+Microphone / System Audio
+          ↓
+      Audio Capture
+          ↓
+   Online / Offline STT
+          ↓
+        Transcript
+          ↓
+   ┌──────┼───────────────┐
+   │      │               │
+   ▼      ▼               ▼
+Translate Simplify        ISL
+   │      │               │
+   └──────┴───────────────┘
+            ↓
+      Accessible UI
+```
+
+The reverse sign-recognition flow is:
+
+```text
+Webcam
+   ↓
+OpenCV
+   ↓
+MediaPipe
+   ↓
+Hand Landmarks
+   ↓
+ML Classification
+   ↓
+Recognized Sign
+   ↓
+Text
+```
+
+---
+
+# 9. Software-Engineering Identity
+
+This project should not be positioned merely as:
+
+> "an AI application."
+
+Its engineering identity is:
+
+> **A real-time desktop software system integrating frontend/UI development, concurrent processing, streaming communication, external APIs, local AI/ML models, device integration, and fault recovery.**
+
+The current implementation explicitly uses a **PyQt5 event-driven architecture with background workers**, while networking, model inference, audio processing and camera processing occur outside the main UI flow. 
+
+---
+
+# 10. Web/Frontend Relationship
+
+The desktop application is **not a traditional full-stack web application**.
+
+It does not have a conventional:
+
+```text
+React → Backend → Database
+```
+
+architecture. 
+
+However, the overall contribution includes an **introduction website**, and the desktop application itself contains several web-development-adjacent engineering concepts:
+
+* frontend/UI development
+* REST API consumption
+* WebSocket communication
+* asynchronous request processing
+* external-service integration
+* loading/error states
+* client-side state management
+
+Therefore the accurate positioning is:
+
+> **Web/frontend contribution + real-time desktop software engineering + API/AI integration**
+
+rather than falsely labeling the desktop application itself as a conventional full-stack web application.
+
+---
+
+# 11. Current Implementation vs Target Final State
+
+This is a critical rule for all future documentation and implementation work.
+
+## CURRENT IMPLEMENTATION
+
+The codebase currently contains substantial implementations for:
+
+* PyQt5 desktop application
+* microphone/audio capture
+* Windows system-audio capture
+* online Reverie STT
+* offline Vosk STT
+* language detection
+* online/offline translation
+* text simplification
+* speech/text → ISL
+* webcam sign-recognition integration
+* worker-based processing
+* network fallback/recovery
+* build/package infrastructure 
+
+## REMAINING WORK
+
+The current documentation identifies remaining work primarily around:
+
+* runtime verification
+* model availability/setup
+* dependency reconciliation
+* sign-recognition model availability
+* final `.exe` verification
+* repository cleanup
+* testing/reproducibility  
+
+## TARGET FINAL STATE
+
+The completed version of the project is intended to be:
+
+```text
+Implemented Features
+        +
+Required Models
+        +
+Reproducible Dependencies
+        +
+Verified Runtime
+        +
+Verified .exe
+        +
+Verified Major Workflows
+        +
+Clean Repository
+        +
+Complete README
+        +
+Documented Limitations
+        ↓
+100% Portfolio-Ready Project
+```
+
+**Important:** The target final state must never be described as already implemented until the relevant work has actually been completed and verified.
+
+---
+
+# 12. Current Status Baseline
+
+The current documentation classifies major functionality using explicit statuses:
+
+| Status                     | Meaning                                                                       |
+| -------------------------- | ----------------------------------------------------------------------------- |
+| ✅ **COMPLETED**            | Meaningful implementation exists and no major missing implementation is known |
+| 🟡 **PARTIALLY COMPLETED** | Important implementation exists but a required element remains                |
+| ⚠️ **NEEDS VERIFICATION**  | Code exists but runtime behavior/resources are not fully proven               |
+| 🔴 **NOT IMPLEMENTED**     | Required feature has not been built                                           |
+| ❌ **BROKEN**               | Existing implementation has a confirmed defect                                |
+
+This status model is part of the project's implementation audit and must be maintained in future documentation. 
+
+---
+
+# 13. Current Major Feature Baseline
+
+The current source-based status is:
+
+| Major Capability             | Current State                                                             |
+| ---------------------------- | ------------------------------------------------------------------------- |
+| Desktop application          | ✅ Implemented                                                             |
+| Live captioning              | ✅ Implemented                                                             |
+| Microphone capture           | ✅ Implemented                                                             |
+| System-audio capture         | ✅ Implemented                                                             |
+| Combined audio               | ✅ Implemented                                                             |
+| Online Reverie STT           | ✅ Implemented                                                             |
+| Offline Vosk STT             | 🟡 Implemented; model/runtime verification                                |
+| Automatic language detection | 🟡 Implemented; runtime verification                                      |
+| Online translation           | ✅ Implemented                                                             |
+| Offline IndicTrans2          | 🟡 Implemented; model/toolkit verification                                |
+| Text simplification          | ✅ Implemented in source                                                   |
+| Speech/text → ISL            | ✅ Implemented in source                                                   |
+| Webcam sign → text           | 🟡 Integration implemented; trained model unavailable in supplied archive |
+| Online → offline fallback    | ✅ Implemented                                                             |
+| Offline → online recovery    | ✅ Implemented                                                             |
+| Settings/customization       | ✅ Implemented                                                             |
+| `.exe` packaging             | 🟡 Build infrastructure exists; final build verification remains          |
+
+This baseline is explicitly derived from the implementation audit. 
+
+---
+
+# 14. Known Important Limitation
+
+The clearest unresolved item identified in the supplied project archive is the **trained sign-recognition model artifact**.
+
+The source contains the sign-recognition pipeline:
+
+```text
+Webcam
+ ↓
+OpenCV
+ ↓
+MediaPipe
+ ↓
+Landmarks
+ ↓
+Feature Processing
+ ↓
+ML Classifier
+ ↓
+Prediction
+```
+
+but the trained inference model required by the code is not present in the supplied archive. 
+
+Therefore:
+
+> The sign-recognition **software integration exists**, but the complete sign-recognition runtime cannot be considered independently reproducible from the supplied archive until the model/resource is located, supplied, or its inclusion in the final executable is verified.
+
+This must remain explicit in future documentation.
+
+---
+
+# 15. What This Project Should Become
+
+The intended final project is **not**:
+
+> a collection of AI demos.
+
+It is:
+
+> **A polished, reproducible, real-time accessibility software product demonstrating strong software-engineering fundamentals with practical AI/ML integration.**
+
+The final system should demonstrate:
+
+### Software Engineering
+
+* clear modular architecture
+* background processing
+* asynchronous workflows
+* worker lifecycle management
+* error handling
+* testing
+* maintainability
+
+### Real-Time Systems
+
+* streaming audio
+* WebSocket communication
+* partial/final results
+* queues
+* low-latency processing
+* failure recovery
+
+### Web/API Engineering
+
+* website/frontend contribution
+* REST API consumption
+* WebSocket communication
+* external-service integration
+
+### AI/ML
+
+* speech recognition
+* language detection
+* translation
+* NLP/LLMs
+* computer vision
+* sign recognition
+
+### Product Engineering
+
+* Windows hardware integration
+* accessibility-focused UX
+* configuration
+* packaging
+* reproducibility
+
+---
+
+# 16. What We Are NOT Adding
+
+The final project does **not** need technologies simply for resume keywords.
+
+The intended final state does not require artificially introducing:
+
+* Node.js
+* Express.js
+* PostgreSQL
+* MongoDB
+* Redis
+* BullMQ
+* Spring Boot
+* microservices
+* Kubernetes
+* unrelated cloud infrastructure
+
+Those technologies are better demonstrated through the other projects in the portfolio.
+
+The Accessibility Platform should remain differentiated as a:
+
+> **Real-Time Software + AI/ML + Accessibility system**
+
+rather than being forced into an unrelated backend architecture.
+
+---
+
+# 17. Portfolio / Resume Role of This Project
+
+For the target **SDE-1 / Software Engineering internship/full-time** profile, this project contributes a different signal from the other projects.
+
+### Social Media Analytics Platform
+
+**Backend + Full Stack + Distributed Processing + AI**
+
+### RetailLens
+
+**Full Stack + Backend API + Computer Vision + AI**
+
+### Accessibility Platform
+
+**Real-Time Software + Concurrency + APIs + AI/ML + Computer Vision**
+
+Therefore, this project should remain in the final top-three portfolio because it demonstrates real-time engineering and concurrency that the other projects do not emphasize as strongly.
+
+---
+
+# 18. Final Product Statement
+
+### Short definition
+
+> **The Accessibility Platform is a real-time assistive communication system that converts spoken and signed communication into accessible visual representations for deaf and hard-of-hearing users.**
+
+### Technical definition
+
+> **It is a Python/PyQt5 event-driven desktop application that combines audio/device integration, asynchronous worker processing, WebSocket and REST API communication, local AI/ML inference, NLP, computer vision, multilingual processing, and online/offline fault recovery.**
+
+### Portfolio definition
+
+> **A real-time AI-powered desktop application developed as part of a Smart India Hackathon winning accessibility solution, with my contributions spanning the desktop application and introduction website.**
+
+---
+
+# 19. Definition of Done for the Final Version
+
+The project should be considered **100% complete** only when all of the following are true:
+
+```text
+☐ Current core functionality remains working
+☐ Required models are available/documented
+☐ Sign-recognition model is resolved
+☐ Dependencies are reproducible
+☐ Major workflows are runtime-tested
+☐ Online/offline fallback is tested
+☐ Final .exe is verified
+☐ Repository is cleaned
+☐ README is finalized
+☐ Configuration/setup is documented
+☐ Critical tests are verified
+☐ Known limitations are documented
+```
+
+This is the project's **completion definition**, not a claim that every item has already been completed.
+
+---
+
+# 20. Instructions for Future AI / Developer
+
+A chatbot or developer receiving this documentation plus the source code should follow these rules:
+
+### Rule 1 — Code is the source of truth
+
+Do not treat README statements, comments, dependency files or plans as proof that functionality exists.
+
+### Rule 2 — Preserve status separation
+
+Never convert:
+
+```text
+REMAINING
+```
+
+into:
+
+```text
+IMPLEMENTED
+```
+
+without code/runtime evidence.
+
+### Rule 3 — Do not redesign unnecessarily
+
+Prefer extending the existing architecture over introducing unrelated technologies.
+
+### Rule 4 — Preserve the project's career direction
+
+Prioritize improvements that strengthen:
+
+* software engineering
+* real-time architecture
+* API integration
+* concurrency
+* reliability
+* AI integration
+* maintainability
+
+### Rule 5 — Implement remaining work incrementally
+
+Before modifying code:
+
+```text
+Understand current implementation
+        ↓
+Identify affected modules
+        ↓
+Define expected behavior
+        ↓
+Implement
+        ↓
+Test
+        ↓
+Update documentation/status
+```
+
+### Rule 6 — Be honest about verification
+
+If a model, API, executable, hardware path or integration cannot be verified, mark it **Needs Verification** rather than assuming it works.
+
+---
+
+# 21. Part 1 — Final Context Summary
+
+```text
+PROJECT
+Accessibility Platform
+        │
+        ▼
+PURPOSE
+Real-time accessibility for deaf and hard-of-hearing users
+        │
+        ▼
+SIH TEAM PRODUCT
+Mobile + Desktop + Chrome Extension + Website
+        │
+        ▼
+MY CONTRIBUTION
+Desktop Application + Introduction Website
+        │
+        ▼
+DESKTOP CORE
+PyQt5 + Audio + STT + Language + Translation + Simplification
++ ISL + Sign Recognition
+        │
+        ▼
+ENGINEERING IDENTITY
+Real-Time Software + Concurrency + APIs + AI/ML
+        │
+        ▼
+CURRENT STATE
+Substantially implemented
+        │
+        ▼
+REMAINING
+Models + verification + packaging + reproducibility + cleanup
+        │
+        ▼
+TARGET FINAL STATE
+Verified, reproducible, portfolio-ready software project
+```
+
+---
+
+## PART 1 — Canonical Project Context
+
+### Project
+
+**Accessibility Platform — Real-Time Assistive Communication System**
+
+### Domain
+
+**Accessibility / Assistive Technology**
+
+### SIH
+
+**Smart India Hackathon team project**
+
+### Primary users
+
+**Deaf and hard-of-hearing users**
+
+### My contribution
+
+**Desktop Application + Introduction Website**
+
+### Core desktop identity
+
+**Python + PyQt5 + real-time asynchronous processing + API integration + local AI/ML + computer vision**
+
+### Main input
+
+**Microphone, Windows system audio, webcam**
+
+### Main output
+
+**Live captions, translated text, simplified text, ISL visuals, sign-recognized text**
+
+### Current status
+
+**Substantially implemented**
+
+### Main remaining work
+
+**Runtime/model verification, sign-model resolution, dependency/reproducibility work, final executable verification, repository cleanup**
+
+### Final objective
+
+**A verified, reproducible, technically defensible real-time software project suitable for SDE/SWE interviews and portfolio presentation**
+
+---
+
+**Part 1 is now the canonical context layer.** The later documents should reference this definition rather than redefining the project's purpose or ownership.

@@ -1,0 +1,1041 @@
+# PART 4 — ARCHITECTURE, COMPONENTS & DATA FLOW
+
+## Accessibility Platform
+
+### Real-Time Assistive Communication System
+
+**Final Master Project Documentation — Part 4**
+
+> **Purpose:** This document is the canonical architecture reference for the project. It explains the current architecture, how components communicate, the major end-to-end flows, where the current implementation ends, and how the final completed version should fit together.
+
+---
+
+# 1. Architecture Summary
+
+The desktop application is a **Python/PyQt5 event-driven desktop system** using background workers for continuous processing.
+
+It is **not** a conventional:
+
+```text
+Frontend → Backend → Database
+```
+
+web architecture.
+
+Instead, the current desktop architecture is:
+
+```text
+User
+ ↓
+PyQt5 UI
+ ↓
+Application Orchestration
+ ↓
+Background Workers
+ ↓
+Local Models / External APIs / Hardware
+ ↓
+Processed Results
+ ↓
+PyQt5 UI
+```
+
+The central orchestration layer is:
+
+```text
+caption_app/main_window.py
+        ↓
+CaptionOverlay
+```
+
+This architecture is established by the current project documentation. 
+
+---
+
+# 2. High-Level Architecture
+
+```text
+                         USER
+                           │
+                           ▼
+                ┌────────────────────┐
+                │      PyQt5 UI      │
+                │   CaptionOverlay   │
+                └─────────┬──────────┘
+                          │
+                     Qt Signals
+                          │
+        ┌─────────────────┼──────────────────┐
+        │                 │                  │
+        ▼                 ▼                  ▼
+   AudioCapture       STT Workers       Sign Worker
+        │                 │                  │
+        │           ┌─────┴─────┐            │
+        │           │           │            │
+        ▼           ▼           ▼            ▼
+  Microphone     Reverie       Vosk        OpenCV
+  System Audio   Online       Offline     MediaPipe
+        │                                      │
+        │                                      ▼
+        │                                   ML Model
+        │                                      │
+        └───────────────┬──────────────────────┘
+                        ▼
+                       Text
+                        │
+              ┌─────────┼───────────┐
+              │         │           │
+              ▼         ▼           ▼
+         Translation Simplification ISL
+              │         │           │
+              └─────────┴───────────┘
+                        │
+                        ▼
+                  Accessible UI
+```
+
+The project documentation identifies the major components as `AudioCapture`, `STTWorker`, `VoskOfflineWorker`, `LanguageDetector`, `TranslationWorker`, simplification logic, `SignLanguageWorker`, and the ISL display layer. 
+
+---
+
+# 3. Architectural Components
+
+| Component                     | Current Responsibility                 |
+| ----------------------------- | -------------------------------------- |
+| `main.py`                     | Application startup                    |
+| `CaptionOverlay`              | UI + central orchestration             |
+| `AudioCapture`                | Microphone/system-audio capture        |
+| `STTWorker`                   | Online Reverie STT                     |
+| `VoskOfflineWorker`           | Offline STT                            |
+| `LanguageDetector`            | Automatic language detection           |
+| `TranslationWorker`           | Translation                            |
+| Simplification subsystem      | Caption simplification                 |
+| `SignLanguageWorker`          | Webcam sign recognition                |
+| ISL converter/display         | Text → ISL visuals                     |
+| Configuration/model utilities | Runtime configuration/model management |
+
+This component division is the basis for future changes; a new feature should normally be integrated into these existing layers rather than creating a second parallel architecture. 
+
+---
+
+# 4. Central Orchestration — `CaptionOverlay`
+
+`CaptionOverlay` is the application's main coordination point.
+
+It connects:
+
+```text
+User Controls
+     │
+     ├── Audio
+     ├── STT
+     ├── Translation
+     ├── Simplification
+     ├── Sign Recognition
+     ├── ISL
+     ├── Network Handling
+     └── Worker Lifecycle
+```
+
+This gives the project a relatively straightforward control flow but also creates significant responsibility inside `main_window.py`.
+
+The existing documentation explicitly identifies `main_window.py` as the most important integration point. 
+
+---
+
+# 5. UI-to-Worker Architecture
+
+The UI does not execute all long-running processing directly.
+
+The basic pattern is:
+
+```text
+GUI
+ │
+ ├── Configure/start worker
+ │
+ ▼
+Worker Thread
+ │
+ ├── Process data
+ │
+ └── Emit result/status/error
+          │
+          ▼
+       Qt Signal
+          │
+          ▼
+     CaptionOverlay
+          │
+          ▼
+        UI Update
+```
+
+The project uses this pattern for continuous or potentially expensive tasks such as audio capture, speech recognition, translation, language detection and sign recognition. 
+
+---
+
+# 6. Why Background Workers Are Important
+
+The application processes workloads that can run continuously or take non-trivial time:
+
+* audio capture
+* WebSocket communication
+* speech recognition
+* language-model inference
+* translation
+* webcam processing
+
+Executing these directly inside the GUI thread could block user interaction.
+
+The intended architecture is therefore:
+
+```text
+GUI Thread
+    │
+    ├── Rendering
+    ├── User interaction
+    ├── Timers
+    └── Event handling
+
+Background Workers
+    │
+    ├── Audio
+    ├── STT
+    ├── Language Detection
+    ├── Translation
+    └── Sign Recognition
+```
+
+This is one of the project's strongest software-engineering characteristics.
+
+---
+
+# 7. Audio Architecture
+
+The audio subsystem intentionally separates **source acquisition** from **speech recognition**.
+
+Supported sources:
+
+```text
+Microphone
+System Audio
+Microphone + System Audio
+```
+
+The abstraction is:
+
+```text
+Audio Source
+     ↓
+AudioCapture
+     ↓
+Normalized Audio
+     ↓
+STT
+```
+
+This means downstream STT processing does not need to know where the audio originally came from. 
+
+---
+
+# 8. Online STT Architecture
+
+The current online STT flow is:
+
+```text
+AudioCapture
+    ↓
+CaptionOverlay
+    ↓
+STTWorker
+    ↓
+Bounded Audio Queue
+    ↓
+Async WebSocket
+    ↓
+Reverie STT
+    ↓
+Transcription Response
+    ↓
+Qt Signal
+    ↓
+CaptionOverlay
+```
+
+The online worker combines:
+
+* `QThread`
+* `asyncio`
+* `websockets`
+* a bounded audio queue
+
+The internal design allows audio transmission and transcription reception to operate concurrently. 
+
+---
+
+# 9. Offline STT Architecture
+
+The local speech-recognition path is:
+
+```text
+AudioCapture
+    ↓
+VoskOfflineWorker
+    ↓
+Vosk Model
+    ↓
+Partial / Final Recognition
+    ↓
+Qt Signal
+    ↓
+CaptionOverlay
+```
+
+The code includes:
+
+* model resolution
+* model loading
+* model caching
+* VAD
+* partial results
+* final results
+
+### Current state
+
+🟡 **Implemented, but model/runtime setup still needs verification.** 
+
+---
+
+# 10. Language Detection Architecture
+
+Language detection operates alongside the speech pipeline.
+
+```text
+                    Audio
+                      │
+            ┌─────────┴──────────┐
+            │                    │
+            ▼                    ▼
+   LanguageDetector          STT Worker
+            │                    │
+            ▼                    ▼
+      SpeechBrain             Transcript
+            │                    │
+            ▼                    │
+ Language + Confidence         Text
+            │                    │
+            └──────────┬─────────┘
+                       ▼
+                  CaptionOverlay
+```
+
+The detector validates and normalizes the detected language before it is applied to the application/STT state.
+
+Current documentation describes the implementation as using:
+
+* minimum audio duration
+* detection cooldown
+* confidence threshold
+* supported-language filtering. 
+
+---
+
+# 11. Translation Architecture
+
+Translation occurs after transcription:
+
+```text
+Transcript
+    ↓
+TranslationWorker
+    ↓
+ ┌───────────────┐
+ │               │
+ ▼               ▼
+Online          Offline
+Reverie         IndicTrans2
+ │               │
+ └───────┬───────┘
+         ▼
+Translated Text
+         ↓
+CaptionOverlay
+```
+
+The translation worker keeps translation work separate from the GUI and supports queue/state management. 
+
+---
+
+# 12. Indic-to-Indic Translation
+
+The offline translation architecture can use English as an intermediate language:
+
+```text
+Source Indic Language
+        ↓
+Indic → English
+        ↓
+English
+        ↓
+English → Target Indic
+        ↓
+Target Indic
+```
+
+This is part of the current implementation rather than a future architectural proposal.
+
+The trade-off is that the translation may require two inference stages rather than a direct source-to-target model.
+
+---
+
+# 13. Simplification Architecture
+
+Simplification is another downstream processing stage:
+
+```text
+Original Transcript
+        ↓
+Simplification
+        │
+   ┌────┴────────┐
+   │             │
+   ▼             ▼
+Local NLP     Online LLM
+   │             │
+spaCy/NLTK   Groq/Gemini
+   │             │
+   └──────┬──────┘
+          ▼
+   Simplified Text
+```
+
+The application uses state/timing logic so rapidly changing partial captions do not necessarily trigger unnecessary simplification work. 
+
+---
+
+# 14. Speech/Text → ISL Architecture
+
+The first sign-language direction is downstream from transcription:
+
+```text
+Speech
+  ↓
+STT
+  ↓
+Text
+  ↓
+ISL Converter
+  ↓
+Phrase Match?
+  ├── Yes → Phrase GIF
+  └── No
+       ↓
+    Word Match?
+       ├── Yes → Word GIF
+       └── No
+            ↓
+        Letter Images
+```
+
+The system therefore uses a layered lookup strategy:
+
+1. phrase
+2. word
+3. letter
+
+The relevant visual resources are locally stored.
+
+---
+
+# 15. Webcam Sign → Text Architecture
+
+The second sign-language workflow is independent of text-to-ISL:
+
+```text
+Webcam
+   ↓
+OpenCV
+   ↓
+MediaPipe Hands
+   ↓
+Hand Landmarks
+   ↓
+Feature Extraction / Normalization
+   ↓
+ML Classifier
+   ↓
+Prediction Stabilization
+   ↓
+Text
+```
+
+The source implementation exists through `sign_language.py`, `SignLanguageRecognizer`, and `SignLanguageWorker`.
+
+### Current limitation
+
+The trained inference model is absent from the uploaded source archive. 
+
+Therefore:
+
+**Pipeline:** ✅ Implemented
+**Complete reproducible inference:** 🟡 Not yet verified
+
+---
+
+# 16. Complete Speech-to-Accessibility Flow
+
+A complete user session can follow:
+
+```text
+Microphone / System Audio
+          ↓
+      AudioCapture
+          ↓
+ Automatic Language Detection
+          ↓
+   Online / Offline STT
+          ↓
+       Original Text
+          │
+     ┌────┼───────────────┐
+     │    │               │
+     ▼    ▼               ▼
+Translation Simplification ISL
+     │    │               │
+     └────┴───────────────┘
+              ↓
+       Accessible UI
+```
+
+This is the primary product flow.
+
+---
+
+# 17. Complete Sign-to-Text Flow
+
+```text
+Webcam
+  ↓
+Frame Capture
+  ↓
+Hand Detection
+  ↓
+Landmark Extraction
+  ↓
+Feature Processing
+  ↓
+ML Classification
+  ↓
+Prediction Stabilization
+  ↓
+Recognized Text
+  ↓
+Desktop UI
+```
+
+This path does not require the speech-recognition subsystem.
+
+---
+
+# 18. Online Failure and Offline Fallback
+
+One of the important reliability paths is:
+
+```text
+Online STT
+   ↓
+Connection / Response Monitoring
+   ↓
+Failure / Timeout
+   ↓
+Fallback Decision
+   ↓
+Stop Online Worker
+   ↓
+Start Vosk Worker
+   ↓
+Continue Captions
+```
+
+The project documentation identifies:
+
+* network checking
+* response watchdog
+* automatic offline fallback
+* retry/recovery
+* distinction between automatic fallback and user-forced offline mode. 
+
+---
+
+# 19. Offline → Online Recovery
+
+The recovery path is:
+
+```text
+Offline Vosk
+     ↓
+Network Monitoring
+     ↓
+Connectivity Restored
+     ↓
+Retry Online STT
+     ↓
+Reconnect Reverie
+     ↓
+Stop Offline Worker
+     ↓
+Resume Online Captions
+```
+
+This provides a more resilient user experience when connectivity is intermittent.
+
+---
+
+# 20. Translation Queue Architecture
+
+Live transcription can change rapidly.
+
+The architecture therefore supports asynchronous translation processing:
+
+```text
+Transcript A
+     ↓
+   Queue
+
+Transcript B
+     ↓
+   Queue
+
+Transcript C
+     ↓
+   Queue
+```
+
+Newer text can invalidate older work.
+
+The translation system uses timestamp/state information to reduce stale translation results.
+
+This prevents unnecessary processing of text that is no longer current.
+
+---
+
+# 21. UI State and Processing State
+
+The application has multiple independent states, including concepts such as:
+
+```text
+Recording
+Online / Offline
+Current Language
+Translation Enabled
+Target Language
+Simplification Enabled
+Sign Recognition Enabled
+Worker Running
+Network Available
+Model Loaded
+```
+
+These states are coordinated by the central application layer.
+
+This is conceptually similar to state management in modern client applications, although the implementation is PyQt/Python rather than React or another web framework.
+
+---
+
+# 22. External-Service Boundary
+
+The architecture has a clear separation between local processing and external services.
+
+```text
+                Desktop Application
+                       │
+             ┌─────────┴─────────┐
+             │                   │
+          Local               External
+             │                   │
+     ┌───────┼───────┐      ┌────┴─────┐
+     │       │       │      │          │
+   Vosk   SpeechBrain OpenCV Reverie   Groq/Gemini
+   ISL    IndicTrans  MediaPipe
+```
+
+This lets the application retain local processing paths while integrating external AI/service capabilities where appropriate.
+
+---
+
+# 23. Architecture Strengths
+
+## 1. Separation of processing from UI
+
+Long-running workloads are handled by worker-based processing.
+
+## 2. Real-time communication
+
+The STT architecture uses persistent WebSocket communication.
+
+## 3. Local + external processing
+
+The product isn't entirely dependent on network services.
+
+## 4. Hardware integration
+
+The application works with microphone, Windows audio and webcam inputs.
+
+## 5. Fault recovery
+
+Online STT failure can be handled through offline fallback/recovery.
+
+## 6. Modular feature boundaries
+
+Audio, STT, translation, simplification, sign recognition and ISL have dedicated modules.
+
+## 7. Accessibility-first output
+
+The architecture keeps accessible results at the center of the user experience.
+
+---
+
+# 24. Architecture Limitations
+
+## 1. Centralized orchestration
+
+`CaptionOverlay` coordinates many subsystems.
+
+This creates coupling between UI state and processing logic.
+
+### Future improvement
+
+A larger version could introduce dedicated controllers/services:
+
+```text
+UI
+ ↓
+Application Controller
+ ├── Audio Service
+ ├── STT Service
+ ├── Translation Service
+ ├── Simplification Service
+ ├── Sign Service
+ └── ISL Service
+```
+
+This is an improvement opportunity, not a mandatory rewrite.
+
+---
+
+## 2. Desktop-specific architecture
+
+The current architecture is designed around:
+
+* PyQt5
+* Windows audio
+* local hardware
+* desktop workers
+
+It is therefore not directly deployable as a conventional web service without architectural changes.
+
+---
+
+## 3. Model/resource dependencies
+
+Several capabilities require external model/resource setup.
+
+This is one of the main remaining reproducibility concerns.
+
+---
+
+# 25. What Is Already Implemented
+
+### ✅ Architecture
+
+The core event-driven/worker architecture exists.
+
+### ✅ Audio pipeline
+
+Microphone, system audio and combined capture exist.
+
+### ✅ Online STT
+
+Reverie WebSocket path exists.
+
+### ✅ Offline STT
+
+Vosk worker exists.
+
+### ✅ Language detection
+
+SpeechBrain integration exists.
+
+### ✅ Translation
+
+Online and offline translation paths exist.
+
+### ✅ Simplification
+
+Local and online approaches exist.
+
+### ✅ ISL
+
+Text-to-ISL visualization exists.
+
+### ✅ Sign pipeline
+
+Webcam + MediaPipe + ML integration exists.
+
+### ✅ Reliability
+
+Network monitoring and fallback logic exist.
+
+These capabilities are consistently represented across the current project documentation. 
+
+---
+
+# 26. What Still Needs to Be Implemented / Finalized
+
+This distinction is intentionally explicit.
+
+## 🔴/🟡 Model & Runtime Finalization
+
+### Vosk
+
+Need to confirm:
+
+* required models
+* model paths
+* successful runtime loading
+
+### SpeechBrain
+
+Need to confirm:
+
+* model availability
+* dependency setup
+* runtime execution
+
+### IndicTrans2
+
+Need to confirm:
+
+* model weights
+* IndicTransToolkit
+* dependency setup
+* end-to-end translation
+
+### Sign Recognition
+
+Need to resolve:
+
+* trained inference model
+* model path/package inclusion
+* successful inference
+
+---
+
+# 27. Packaging Work Remaining
+
+The build infrastructure exists, but the final executable should be verified.
+
+Required final check:
+
+```text
+Source
+ ↓
+Build
+ ↓
+.exe
+ ↓
+Clean Windows Environment
+ ↓
+Core Features
+ ↓
+Model Resources
+ ↓
+External APIs
+ ↓
+Fallback/Recovery
+```
+
+The project documentation explicitly identifies final `.exe` verification as critical remaining work. 
+
+---
+
+# 28. Repository-Level Work Remaining
+
+The architecture itself does not need a redesign before publication.
+
+The repository needs:
+
+* active/legacy separation
+* dependency reconciliation
+* model/resource documentation
+* build documentation
+* final README
+* clean project navigation
+
+The current project structure documentation identifies legacy/alternate material as an organizational issue. 
+
+---
+
+# 29. Target Final Architecture
+
+The intended completed version retains the current architecture but makes it **verified and reproducible**:
+
+```text
+                         USER
+                           │
+                           ▼
+                    PyQt5 Desktop UI
+                           │
+                    Application State
+                           │
+          ┌────────────────┼─────────────────┐
+          │                │                 │
+          ▼                ▼                 ▼
+     Audio Service      STT Service      Sign Service
+          │                │                 │
+          │         ┌──────┴──────┐          │
+          │         │             │          │
+          │      Online         Offline      │
+          │      Reverie         Vosk        │
+          │         │             │          │
+          │         └──────┬──────┘          │
+          │                │             OpenCV
+          │                │             MediaPipe
+          │                │                │
+          └────────────────┼────────────────┘
+                           ▼
+                          Text
+                           │
+                ┌──────────┼──────────┐
+                │          │          │
+                ▼          ▼          ▼
+           Translation Simplify      ISL
+                │          │          │
+                └──────────┴──────────┘
+                           │
+                           ▼
+                    Accessible Output
+```
+
+The target final state is therefore **an improved/verified version of the current architecture**, not a completely different application.
+
+---
+
+# 30. Architecture Definition of Done
+
+The architecture will be considered complete when:
+
+```text
+☐ All current workers run correctly
+☐ GUI remains responsive during processing
+☐ Audio sources work correctly
+☐ Online STT works
+☐ Offline STT works
+☐ Language detection works
+☐ Translation works in required modes
+☐ Simplification works in required modes
+☐ ISL display works
+☐ Sign recognition works with the correct model
+☐ Online failure fallback works
+☐ Online recovery works
+☐ Worker shutdown is clean
+☐ Required models/resources are reproducible
+☐ Final executable reproduces the verified behavior
+```
+
+---
+
+# 31. Guidance for Future Implementation
+
+When implementing the remaining work, preserve these architectural rules:
+
+### Rule 1
+
+**Do not block the GUI thread.**
+
+### Rule 2
+
+**Reuse the existing worker model.**
+
+### Rule 3
+
+**Use Qt signals/slots for worker → UI communication.**
+
+### Rule 4
+
+**Keep model loading separate from normal UI interaction.**
+
+### Rule 5
+
+**Do not remove the online/offline distinction.**
+
+### Rule 6
+
+**Keep external APIs configurable and failure-aware.**
+
+### Rule 7
+
+**Do not introduce a backend/database architecture unless a future requirement genuinely needs it.**
+
+### Rule 8
+
+**Update status documentation every time implementation changes.**
+
+---
+
+# 32. Interview-Level Architecture Explanation
+
+The canonical explanation should be:
+
+> **"The project is a Python/PyQt5 event-driven desktop application. The main `CaptionOverlay` coordinates multiple background workers for audio capture, speech recognition, language detection, translation, simplification and sign recognition. Audio can come from the microphone or Windows system audio and is routed to either an online Reverie WebSocket STT worker or local Vosk recognition. The resulting text can then pass through translation, simplification and ISL pipelines. A separate webcam pipeline uses OpenCV and MediaPipe for sign recognition. Qt signals are used for worker-to-UI communication, and the application includes network monitoring and online-to-offline recovery."**
+
+This should be the basis for future interview preparation.
+
+---
+
+# PART 4 — FINAL ARCHITECTURE SUMMARY
+
+### Architecture type
+
+**Event-driven, worker-based real-time desktop application**
+
+### UI
+
+**PyQt5**
+
+### Central orchestrator
+
+**`CaptionOverlay`**
+
+### Major processing units
+
+**Audio → STT → Language → Translation/Simplification/ISL**
+
+### Independent visual-input path
+
+**Webcam → MediaPipe → ML → Text**
+
+### Communication
+
+**Qt Signals/Slots + WebSockets + HTTP APIs**
+
+### Processing
+
+**Local models + external services**
+
+### Reliability
+
+**Watchdog + fallback + recovery**
+
+### Main architectural weakness
+
+**Central orchestration creates some coupling**
+
+### Main remaining architecture work
+
+**Model/resource verification, packaging verification, reproducibility and testing**
+
+### Target final state
+
+> **A verified, reproducible implementation of the existing real-time architecture—not a replacement architecture.**
